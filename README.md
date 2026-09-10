@@ -1,4 +1,4 @@
-# FemboyOS 
+# stroopwafelOS 
 
 <div align="center">
   <!-- Badges -->
