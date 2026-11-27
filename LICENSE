@@ -1,198 +1,252 @@
-Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
+Open Source Operating System License
+Version 1.0, 27 November 2026
+Licenca za softver otvorenog koda za operativne sisteme
+开源操作系统许可证
 
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+Copyright (c) 2025-2026 ilikepancakes-ink
+Copyright (c) 2025 Russian95CrE
 
-   1. Definitions.
+This license is a free, permissive copyright license for operating
+system software. It is written to be valid under both:
+  - the Law on Copyright and Related Rights of the Republic of
+    Serbia (Official Gazette RS No. 104/2009, as amended), and
+  - the Copyright Law of the People's Republic of China
+    (as amended 11 November 2020, effective 1 June 2021).
 
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
+It is not legal advice. It has not been approved by the Open Source
+Initiative, and GitHub will not recognise it as a standard license.
+That is the trade-off of a custom license: maximum freedom in
+plain words, but no standard-license compatibility guarantees.
 
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
+PREAMBLE
 
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
+The Licensors want this software to be used, changed, and shared
+as freely as possible, for any purpose, including commercial use,
+with only one condition: give credit to the people who made it.
+Nothing in this License waives, transfers, or limits the moral
+rights of any author. Those rights cannot be waived or transferred
+under Serbian or Chinese law, and this License does not try to.
 
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
+1. DEFINITIONS
 
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
+1.1 "Work" means the software and documentation licensed under
+    this License, in source or object form, including StroopwafelOS.
 
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
+1.2 "Licensor" means a copyright holder who grants rights under
+    this License. "Contributor" means a Licensor, and any person
+    whose contribution is incorporated into the Work.
 
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
+1.3 "You" means any person who exercises rights under this License.
 
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
+1.4 "Derivative Work" means a work based on, or derived from,
+    the Work, including a modification, adaptation, translation,
+    compilation, or port of it.
 
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
+1.5 "Distribution" means making the Work or a Derivative Work
+    available to another person, in any form or by any means,
+    including by download, sale, rental, public communication,
+    or making available on an information network.
 
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
+2. GRANT OF ECONOMIC RIGHTS
 
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
+2.1 Each Licensor grants You, free of charge, a non-exclusive,
+    worldwide, royalty-free licence to the Licensor's economic
+    (property) rights in the Work, for the full term of protection
+    of those rights under applicable law.
 
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
+    This grant is expressly non-exclusive, as required to be
+    stated under Serbian law (where a licence is deemed
+    non-exclusive if exclusivity is not stated) and under
+    Article 24 of the Copyright Law of the People's Republic
+    of China (which requires a licence to state its category,
+    its exclusive or non-exclusive nature, its territory and
+    term, and its remuneration). Here: non-exclusive, worldwide,
+    for the full term, remuneration: none (0).
 
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
+2.2 The rights granted are, expressly and individually:
+    (a) to use and run the Work, for private or public purposes,
+        including commercial purposes;
+    (b) to reproduce it, in any number of copies;
+    (c) to distribute it, and to offer it to the public;
+    (d) to publicly communicate it and make it available to the
+        public on an information network, on demand;
+    (e) to modify, adapt, translate, and compile it, and to
+        create Derivative Works;
+    (f) to distribute Derivative Works, on the conditions in
+        Section 4;
+    (g) to use it in combination with other software, including
+        proprietary software, with no obligation to disclose
+        Your own source code.
 
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
+    No right is granted by implication. Any right not expressly
+    listed here is not granted, as required by Article 27 of
+    the Copyright Law of the People's Republic of China.
 
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
+2.3 You may not impose any further restriction on a recipient's
+    exercise of the rights granted here, and You may not charge
+    a licence fee for the Work itself. You may charge a fee for
+    a physical copy, for support, for warranty, or for Your own
+    separate work.
 
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
+3. DIRECT LICENCE TO EVERY RECIPIENT
 
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
+3.1 A non-exclusive licensee may not sublicense under Serbian
+    law. This License therefore does not work by sublicensing.
+    Instead, every recipient of the Work or a Derivative Work
+    receives the rights in Section 2 directly from each
+    Licensor and Contributor, on the same terms, automatically
+    when they receive it.
 
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
+3.2 When You Distribute the Work or a Derivative Work, You must
+    include a copy of this License with it, so that each
+    recipient receives this direct grant.
 
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
+4. ATTRIBUTION AND MORAL RIGHTS — THE ONLY CONDITION
 
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
+4.1 Credit is required. In every copy or substantial portion
+    of the Work or a Derivative Work that You Distribute, You
+    must retain, in a place a recipient can reasonably find:
+    (a) the copyright notices in this License;
+    (b) the names of the Contributors: ilikepancakes-ink and
+        Russian95CrE, and of any later Contributor named in
+        the Work; and
+    (c) a copy of this License.
 
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
+4.2 You must state, in a prominent place, that You changed the
+    Work, if You did, and briefly what You changed. You must
+    not remove or alter any attribution notice.
 
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
+4.3 Moral rights are preserved, not waived. Under Serbian law,
+    moral rights "cannot be transferred, assigned, or waived"
+    and are not time-limited; under Article 22 of the Copyright
+    Law of the People's Republic of China, the rights of
+    authorship, alteration, and integrity "shall be unlimited
+    in time." Accordingly:
+    (a) the right of authorship: every author has the right to
+        be identified as the author, and to have their name
+        mentioned in connection with the Work;
+    (b) no false attribution: You must not claim that a
+        Contributor wrote Your changes, or that a Contributor
+        endorses You or Your Derivative Work;
+    (c) the right of integrity: You must not distort, mutilate,
+        or otherwise exploit the Work in a way that harms, or
+        could harm, a Contributor's honour or reputation, or
+        that misrepresents the Work as theirs in a changed form.
 
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
+    Nothing in Section 2 authorises a use that infringes a
+    Contributor's moral rights. A Derivative Work is permitted
+    only if it complies with this Section.
 
-   END OF TERMS AND CONDITIONS
+4.4 No Contributor is obliged to accept, review, or merge Your
+    changes.
 
-   APPENDIX: How to apply the Apache License to your work.
+5. NO PATENT, TRADEMARK, OR ENDORSEMENT
 
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
+5.1 This License grants no patent licence, and no right to use
+    any Licensor's or Contributor's name, trademark, logo, or
+    trade dress, except as required to give the attribution
+    required by Section 4, and to describe the origin of the
+    Work truthfully.
 
-   Copyright [2025] [ilikepancakes.ink]
+5.2 You must not use the name "StroopwafelOS", or any
+    Contributor's name, to endorse or promote Your Derivative
+    Work without that Contributor's written permission.
 
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
+6. COMPLIANCE WITH LAW AND PUBLIC INTEREST
 
-       http://www.apache.org/licenses/LICENSE-2.0
+6.1 You must exercise the rights granted here in compliance
+    with applicable law. Under Article 4 of the Copyright Law
+    of the People's Republic of China, a copyright owner, in
+    exercising their rights, "shall not violate the Constitution
+    or laws or prejudice the public interests." The same public-
+    order limit applies under Serbian law.
 
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is di
+6.2 Nothing in this License authorises a use prohibited by law
+    in Serbia or in China, including the publication or
+    dissemination of a work whose publication or distribution
+    is prohibited by law in that jurisdiction.
+
+7. NO WARRANTY; LIMIT OF LIABILITY
+
+7.1 THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+    WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+    PURPOSE, AND NON-INFRINGEMENT. Each Licensor and Contributor
+    disclaims all such warranties to the maximum extent
+    permitted by applicable law.
+
+7.2 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, NO
+    LICENSOR OR CONTRIBUTOR SHALL BE LIABLE FOR ANY DIRECT,
+    INDIRECT, INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES,
+    OR FOR LOSS OF DATA, PROFITS, OR USE, ARISING FROM THE
+    WORK OR THIS LICENSE, EVEN IF ADVISED OF THE POSSIBILITY
+    OF SUCH DAMAGES. This limit does not exclude liability
+    that cannot be excluded under Serbian or Chinese law,
+    including liability for wilful misconduct or gross
+    negligence, where the law forbids its exclusion.
+
+8. TERMINATION AND SURVIVAL
+
+8.1 Your rights under this License terminate automatically if
+    You breach any condition in Section 4 or Section 6, unless
+    You cure the breach within 30 days of becoming aware of it.
+
+8.2 Termination of Your rights does not terminate the rights
+    of a downstream recipient who received the Work from You
+    and is in compliance, because that recipient's licence
+    comes directly from the Licensors under Section 3.
+
+8.3 Sections 4, 5, 6, 7, and 9 survive termination. Moral
+    rights survive without time limit, as stated in Section 4.3.
+
+9. GOVERNING LAW, INTERPRETATION, AND SEVERABILITY
+
+9.1 This License is intended to be interpreted so as to be
+    valid and effective under both Serbian and Chinese law.
+    No single governing law is imposed, because a single choice
+    would defeat that purpose.
+
+9.2 If a dispute is brought in Serbia, Serbian law governs it.
+    If a dispute is brought in China, Chinese law governs it.
+    Otherwise, the law of the place where the infringement
+    occurred, or of the Licensor's domicile, governs it.
+    The mandatory moral-rights provisions of Serbian and
+    Chinese law apply regardless of where a dispute is brought.
+
+9.3 If any provision of this License is held invalid or
+    unenforceable under the law that governs a particular
+    dispute, that provision shall be reformed to the closest
+    lawful provision that gives effect to the Licensors'
+    intent, and the remaining provisions remain in full effect.
+
+9.4 In case of a conflict between translations, the English
+    text of this License is authoritative. Serbian and Chinese
+    translations, if provided, are for convenience only.
+
+10. ACCEPTANCE AND FORM
+
+10.1 This License is a written licence. By using, reproducing,
+     modifying, or Distributing the Work, You accept its terms.
+     Chinese courts have recognised open licences as enforceable
+     on this basis: a person who chooses to use open software
+     accepts the licensing terms attached to it, as held by the
+     Beijing Intellectual Property Court in 2018 (Digital Heaven
+     v. APICloud) and by the Ningbo Intermediate People's Court.
+     This written text satisfies the written-form requirement
+     for a copyright contract under Serbian law.
+
+10.2 A Contributor may add their name to the copyright notices
+     above, or to a NOTICE file, when they contribute. That
+     addition does not change the terms of this License.
+
+APPENDIX: HOW TO APPLY THIS LICENSE
+
+To apply this License to a work, include this file as LICENSE
+in the root of the repository, keep the copyright notices above,
+and add a short notice to the README, for example:
+
+    Licensed under the Open Source Operating System License, v1.0.
+    See LICENSE for the full text. Copyright (c) 2025-2026
+    ilikepancakes-ink, Copyright (c) 2025 Russian95CrE.
+
+END OF THE OPEN SOURCE OPERATING SYSTEM LICENSE, VERSION 1.0

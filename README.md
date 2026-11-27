@@ -15,7 +15,7 @@ builds the boot sector and disk image in `build/`.
     <a href="https://github.com/ilikepancakes/femboykernel/">
       <img src="https://img.shields.io/github/languages/top/ilikepancakes-ink/femboykernel?logo=pastebin&label=" alt="Most used language">
     </a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache-blue.svg" alt="License: Apache 2.0"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-OSOSL%201.0-blue.svg" alt="License: OSOSL 1.0"></a>
     <a href="docs/Main.md"><img src="https://img.shields.io/badge/docs-available-brightgreen.svg" alt="Docs"></a>
     <img src="https://img.shields.io/badge/platform-x86__64-lightgrey.svg" alt="Platform: x86_64">
   </p>
@@ -26,6 +26,8 @@ A OS written from scratch in x86 ASM with advanced hardware management and diagn
 ## Docs
 
 All docs live in [`docs/`](docs/Main.md).
+
+Licensed under the Open Source Operating System License, v1.0. See [LICENSE](LICENSE) for the full text.
 
 ## Srpski opis
 
