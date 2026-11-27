@@ -1,6 +1,6 @@
-; FemboyKernel Bootloader
-; Transitions from 16-bit real mode to 32-bit protected mode
-; and loads the kernel
+; StroopwafelOS bootloader
+; Ucitava jezgro iz druge sector-a i prelazi iz 16-bit realnog u 32-bit zastiteni rezim.
+; Loads the kernel from sector two and switches from 16-bit real mode to 32-bit protected mode.
 
 [BITS 16]
 [ORG 0x7C00]
@@ -27,7 +27,7 @@ start:
     call print_string
 
     mov ah, 0x02        ; Read sectors
-    mov al, 20          ; Number of sectors to read (10KB should be enough)
+    mov al, 20          ; Read 20 sectors (10 KiB) for the ELF-less flat kernel image.
     mov ch, 0           ; Cylinder
     mov cl, 2           ; Starting sector (sector 1 is boot sector)
     mov dh, 0           ; Head
@@ -36,12 +36,7 @@ start:
     int 0x13
     jc disk_error
     
-    ; Check for long mode support
-    call check_long_mode
-    mov si, mode_msg
-    call print_string
-
-    ; Enable A20 line
+    ; Enable A20 line before protected-mode addressing is used.
     call enable_a20
 
     ; Load GDT
@@ -74,43 +69,10 @@ print_string:
 .done:
     ret
 
-; Check for long mode support
-check_long_mode:
-    ; Check if CPUID is supported
-    pushfd
-    pop eax
-    mov ecx, eax
-    xor eax, 1 << 21
-    push eax
-    popfd
-    pushfd
-    pop eax
-    push ecx
-    popfd
-    cmp eax, ecx
-    je no_long_mode
-    
-    ; Check for extended CPUID
-    mov eax, 0x80000000
-    cpuid
-    cmp eax, 0x80000001
-    jb no_long_mode
-    
-    ; Check for long mode
-    mov eax, 0x80000001
-    cpuid
-    test edx, 1 << 29
-    jz no_long_mode
-    ret
-
-no_long_mode:
-    mov si, no_long_mode_msg
-    call print_string
-    hlt
-
 ; Enable A20 line
 enable_a20:
-    ; Try BIOS method first
+    ; BIOS funkcija ukljucuje 20. adresnu liniju.
+    ; Ask the BIOS to enable the 20th address line.
     mov ax, 0x2401
     int 0x15
     ret
@@ -120,7 +82,6 @@ boot_msg db 'FemboyOS v0.0.1', 13, 10, 0
 loading_msg db 'Loading...', 13, 10, 0
 mode_msg db 'Mode OK', 13, 10, 0
 disk_error_msg db 'Disk error!', 13, 10, 0
-no_long_mode_msg db 'No 64-bit!', 13, 10, 0
 
 ; GDT
 gdt_start:
@@ -167,62 +128,6 @@ protected_mode:
 
     ; Write success marker
     mov word [0xB8000 + 160], 0x0F33  ; '3' - reached 32-bit
-
-    ; Jump to kernel at 0x8000
-    jmp 0x8000
-
-setup_page_tables:
-    ; Clear page tables
-    mov edi, 0x70000
-    mov ecx, 0x10000 / 4
-    xor eax, eax
-    rep stosd
-
-    ; Set up page tables (identity mapping first 2MB)
-    mov edi, 0x70000        ; PML4
-    mov dword [edi], 0x71003 ; Point to PDPT
-
-    mov edi, 0x71000        ; PDPT
-    mov dword [edi], 0x72003 ; Point to PD
-
-    mov edi, 0x72000        ; PD
-    mov dword [edi], 0x73003 ; Point to PT
-
-    mov edi, 0x73000        ; PT
-    mov eax, 0x003          ; Present, writable
-    mov ecx, 512
-.loop:
-    stosd
-    add eax, 0x1000
-    loop .loop
-    ret
-
-; 64-bit GDT
-gdt64_start:
-    dq 0                    ; Null descriptor
-
-gdt64_code:
-    dq 0x00AF9A000000FFFF   ; 64-bit code segment
-
-gdt64_data:
-    dq 0x00CF92000000FFFF   ; 64-bit data segment
-
-gdt64_end:
-
-gdt64_descriptor:
-    dw gdt64_end - gdt64_start - 1
-    dd gdt64_start
-
-CODE64_SEG equ 0x08
-DATA64_SEG equ 0x10
-
-
-
-
-
-[BITS 64]
-long_mode:
-    ; 64-bit segments are ignored except FS/GS
 
     ; Jump to kernel at 0x8000
     jmp 0x8000

@@ -1,11 +1,14 @@
-/* Linker script for FemboyKernel */
+/* StroopwafelOS kernel linker script
+ * Jezgro mora biti smesteno na adresu na kojoj ga bootloader ucitava.
+ * The kernel must be located at the address used by the bootloader.
+ */
 
 ENTRY(_start)
 
 SECTIONS
 {
-    /* Kernel starts at 0x10000 (64KB) */
-    . = 0x10000;
+    /* Bootloader loads the kernel at 0x8000. */
+    . = 0x8000;
     
     /* Text section (code) */
     .text ALIGN(4K) : {

@@ -1,4 +1,6 @@
-// FemboyOS Compositor Implementation
+// StroopwafelOS implementacija kompozitora
+// StroopwafelOS compositor implementation
+// C kompozitor prozora
 // C-based window compositor
 
 #include "compositor.h"

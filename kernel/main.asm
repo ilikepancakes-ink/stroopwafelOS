@@ -1,5 +1,9 @@
-; FemboyOS Main Entry Point
-; 32-bit kernel with command line interface
+; StroopwafelOS main entry point
+; Ovo je ulaz jezgra u 32-bitnom zastitenom rezimu.
+; This is the kernel entry point in 32-bit protected mode.
+; Obezbedjuje inicijalizaciju, VGA tekstualni prikaz i komandnu petlju.
+; It provides initialization, VGA text output, and the command loop.
+global _start
 extern compositor_init
 extern network_init
 extern network_command
@@ -1587,3 +1591,7 @@ compositor_demo:
     ret
 
 compositor_msg db 'C-based Compositor: Under Construction...', 0
+
+; Jezgro ne zahteva izvrsivi stek.
+; The kernel object does not require an executable stack.
+section .note.GNU-stack noalloc noexec nowrite progbits

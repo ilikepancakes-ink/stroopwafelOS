@@ -1,10 +1,19 @@
-# FemboyKernel Makefile
+# StroopwafelOS Makefile
+# Centralno pravilo za izgradnju boot sektora i 32-bit jezgra.
+# Central build rule for the boot sector and 32-bit kernel.
 
 # Tools
 ASM = nasm
 CC = gcc
+ifeq ($(shell uname -s),Darwin)
+CC = clang
+LD = x86_64-elf-ld
+OBJCOPY = x86_64-elf-objcopy
+CC_FLAGS = --target=i386-elf -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -nostdinc -Wall -Wextra -fno-pie
+else
 LD = ld
 OBJCOPY = objcopy
+endif
 STRIP = strip
 QEMU = qemu-system-x86_64
 
@@ -19,7 +28,11 @@ GUI_DIR = gui
 
 # Flags
 ASM_FLAGS = -f elf32
+ifeq ($(shell uname -s),Darwin)
+CC_FLAGS = --target=i386-elf -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -nostdinc -Wall -Wextra -fno-pie
+else
 CC_FLAGS = -m32 -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -nostdinc -Wall -Wextra -fno-pie -ffreestanding
+endif
 LD_FLAGS = -T $(SCRIPTS_DIR)/kernel.ld -m elf_i386
 
 # Source files

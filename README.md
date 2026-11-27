@@ -1,4 +1,13 @@
-# stroopwafelOS 
+# StroopwafelOS
+
+[Srpski opis](#srpski-opis)
+
+<!--
+StroopwafelOS je mali 32-bitni x86 boot system. `make all`
+izgradi boot sektor i disk sliku u `build/`.
+StroopwafelOS is a small 32-bit x86 boot system. `make all`
+builds the boot sector and disk image in `build/`.
+-->
 
 <div align="center">
   <!-- Badges -->
@@ -17,3 +26,11 @@ A OS written from scratch in x86 ASM with advanced hardware management and diagn
 ## Docs
 
 All docs live in [`docs/`](docs/Main.md).
+
+## Srpski opis
+
+StroopwafelOS je operativni sistem napravljen od nule za arhitekturu x86 u asembleru i C jeziku. Projekat sadrži bootloader koji se pokreće u 16-bitnom BIOS režimu, prelazi u 32-bitni zaštiteni režim i prebacuje izvršavanje na jezgro.
+
+Jezgro u direktorijumu `kernel/` obezbeđuje VGA tekstualni prikaz, komandnu liniju i osnovne hardverske module. Grafički deo se nalazi u `gui/`, a zajednički asembler fajlovi i konstante u `include/`.
+
+Za izgradnju koristi se `make all`; rezultat se nalazi u `build/femboykernel.img`. Slika se može pokrenuti u QEMU: `make run`. Detaljni koraci i opis alata nalaze se u [dokumentaciji](docs/Main.md).

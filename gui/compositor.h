@@ -1,5 +1,7 @@
-// FemboyOS Compositor Header
-// C-based window compositor for kernel GUI
+// StroopwafelOS zaglavlje kompozitora
+// StroopwafelOS compositor header
+// C kompozitor prozora za jezgro GUI-ja
+// C-based window compositor for the kernel GUI
 
 #ifndef COMPOSITOR_H
 #define COMPOSITOR_H

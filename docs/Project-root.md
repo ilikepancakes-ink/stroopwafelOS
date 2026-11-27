@@ -1,5 +1,7 @@
 # FemboyOS/FemboyKernel Project Root
 
+[Srpski dokument](#struktura-projekta-na-srpskom)
+
 ## Introduction
 
 This document is talking about FemboyOS (Operating System) and FemboyKernel (Kernel) source code root. Explaning the structure of FemboyOS/FemboyKernel.
@@ -32,3 +34,11 @@ femboykernel/
     ├── Makefile    # Build system
     └── kernel.ld   # Linker script
 ```
+
+## Struktura projekta na srpskom
+
+Direktorijum `boot/` sadrži BIOS bootloader i GDT opisnike potrebne za prelazak u zaštiteni režim. `kernel/` sadrži ulaz jezgra, komandnu liniju i module za memoriju, prekide, PCI, RAM testove, procesor i mrežu. `drivers/` treba da sadrži hardverske drajvere, dok `gui/` sadrži C implementaciju grafičkog kompozitora.
+
+Direktorijum `include/` čuva asembler konstante i makroe. `scripts/kernel.ld` određuje položaj i raspored ELF sekcija jezgra, a `Makefile` automatizuje prevod, povezivanje i izradu diska. Sadržaj `build/` je generisan i obično ne treba čuvati kao izvorni fajl.
+
+U trenutnoj izgradnji jezgro se povezuje sa bootloaderom na adresu `0x8000`. Pri dodavanju novog modula potrebno ga je registrovati u Makefile-u i proveriti da učitani simboli odgovaraju oznakama deklarisanim u asembleru i C kodu.
