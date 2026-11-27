@@ -1,5 +1,5 @@
 # StroopwafelOS Makefile
-# Centralno pravilo za izgradnju boot sektora i 32-bit jezgra.
+# Glavno pravilo za izgradnju boot sektora i 32-bitnog jezgra.
 # Central build rule for the boot sector and 32-bit kernel.
 
 # Tools
@@ -9,7 +9,6 @@ ifeq ($(shell uname -s),Darwin)
 CC = clang
 LD = x86_64-elf-ld
 OBJCOPY = x86_64-elf-objcopy
-CC_FLAGS = --target=i386-elf -ffreestanding -fno-stack-protector -fno-builtin -nostdlib -nostdinc -Wall -Wextra -fno-pie
 else
 LD = ld
 OBJCOPY = objcopy

@@ -1,5 +1,5 @@
 /* StroopwafelOS kernel linker script
- * Jezgro mora biti smesteno na adresu na kojoj ga bootloader ucitava.
+ * Jezgro mora biti smešteno na adresu na kojoj ga bootloader učitava.
  * The kernel must be located at the address used by the bootloader.
  */
 

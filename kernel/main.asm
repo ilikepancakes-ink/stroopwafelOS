@@ -1,7 +1,7 @@
 ; StroopwafelOS main entry point
-; Ovo je ulaz jezgra u 32-bitnom zastitenom rezimu.
+; Ovo je ulaz jezgra u 32-bitnom zaštićenom režimu.
 ; This is the kernel entry point in 32-bit protected mode.
-; Obezbedjuje inicijalizaciju, VGA tekstualni prikaz i komandnu petlju.
+; Obezbeđuje inicijalizaciju, VGA tekstualni prikaz i komandnu petlju.
 ; It provides initialization, VGA text output, and the command loop.
 global _start
 extern compositor_init
@@ -1592,6 +1592,6 @@ compositor_demo:
 
 compositor_msg db 'C-based Compositor: Under Construction...', 0
 
-; Jezgro ne zahteva izvrsivi stek.
+; Jezgro ne zahteva izvršivi stek.
 ; The kernel object does not require an executable stack.
 section .note.GNU-stack noalloc noexec nowrite progbits

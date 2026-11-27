@@ -20,4 +20,4 @@ Nakon uspešnog pokretanja, StroopwafelOS jezgro prihvata tekstualne komande. `d
 
 `cpuinfo` čita i prikazuje informacije procesora preko CPUID-a. `thermal` pokazuje temperaturu procesora kada je podržano, `pci` navodi PCI uređaje, a `meminfo` prikazuje informacije o memoriji. `help` ispisuje kompletan spisak dostupnih komandi.
 
-Na vrhu dokumenta postoji veza koja vodi nazad do ovog srpskog dela. Nazivi i argumenti komandi moraju tačno da odgovaraju implementaciji jezgra.
+Veza na vrhu dokumenta vodi do ovog srpskog dela. Nazivi i argumenti komandi moraju tačno da odgovaraju implementaciji jezgra.

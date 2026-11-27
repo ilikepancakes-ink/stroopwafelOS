@@ -35,7 +35,7 @@ make debug
 
 ## Izgradnja na srpskom
 
-Izgradnja zahteva NASM asembler, odgovarajući 32-bitni linker i GCC ili kompatibilan Clang kompajler za C modula. Za pokretanje virtuelne mašine potreban je QEMU.
+Izgradnja zahteva NASM asembler, odgovarajući 32-bitni linker i GCC ili kompatibilan Clang kompajler za C module. Za pokretanje virtuelne mašine potreban je QEMU.
 
 Osnovna naredba je `make all`. Ona sastavlja `boot/boot.asm` u boot sektor, prevodi jezgro i C kompozitor, povezuje ELF fajl i izrađuje 1.44 MB disketnu sliku u `build/femboykernel.img`.
 

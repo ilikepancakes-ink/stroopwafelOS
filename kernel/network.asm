@@ -463,6 +463,6 @@ dhcp_started_msg db 'DHCP discovery started...', 0
 net_eth_device db 'eth0: Ethernet - MAC: 00:11:22:33:44:55', 0
 net_wifi_device db 'wlan0: WiFi - MAC: 00:AA:BB:CC:DD:EE', 0
 
-; Oznacava da jezgro ne koristi izvrsivi stek.
+; Označava da jezgro ne koristi izvršivi stek.
 ; Mark the linked object as not requiring an executable stack.
 section .note.GNU-stack noalloc noexec nowrite progbits

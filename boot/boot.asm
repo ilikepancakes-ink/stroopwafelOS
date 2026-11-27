@@ -1,5 +1,5 @@
 ; StroopwafelOS bootloader
-; Ucitava jezgro iz druge sector-a i prelazi iz 16-bit realnog u 32-bit zastiteni rezim.
+; Učitava jezgro iz drugog sektora i prelazi iz 16-bitnog realnog režima u 32-bitni zaštićeni režim.
 ; Loads the kernel from sector two and switches from 16-bit real mode to 32-bit protected mode.
 
 [BITS 16]
@@ -27,7 +27,7 @@ start:
     call print_string
 
     mov ah, 0x02        ; Read sectors
-    mov al, 20          ; Read 20 sectors (10 KiB) for the ELF-less flat kernel image.
+    mov al, 32          ; Read 32 sectors (16 KiB) for the ELF-less flat kernel image.
     mov ch, 0           ; Cylinder
     mov cl, 2           ; Starting sector (sector 1 is boot sector)
     mov dh, 0           ; Head
@@ -71,7 +71,7 @@ print_string:
 
 ; Enable A20 line
 enable_a20:
-    ; BIOS funkcija ukljucuje 20. adresnu liniju.
+    ; BIOS funkcija uključuje 20. adresnu liniju.
     ; Ask the BIOS to enable the 20th address line.
     mov ax, 0x2401
     int 0x15
