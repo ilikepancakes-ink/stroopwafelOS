@@ -10,6 +10,7 @@
 - [Project root](Project-root.md) - source code explanation
 - [5Desk](5Desk.md) - the 5Desk desktop environment (`GUI`)
 - [Sysmain](Sysmain.md) - the Sysmain task scheduler (`tasks`)
+- [ExcApps](ExcApps.md) - C++ .exc apps and the excc compiler (`open <file>.exc`)
 
 > [!TIP]
 > If you want to understand the system, read the code.

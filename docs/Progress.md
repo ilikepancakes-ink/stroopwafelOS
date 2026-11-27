@@ -49,6 +49,17 @@
 - [x] Verified in QEMU: counters climb at the prompt and behind 5Desk; two GUI launches leave a single reused gui slot
 - [ ] Preemptive scheduling via a PIT timer tick (needs an IDT driver first)
 
+### .exc apps (C++ runtime + compiler)
+- [x] .exc format (32-byte header, magic EXC1, flat payload at 0x30000) and `tools/mkexc.py`
+- [x] `tools/excc` compiler driver (g++ -m32 freestanding, links runtime, objcopy, wrap)
+- [x] C++ runtime: crt0 (API table, .bss zero, constructors), 16 KiB bump heap, new/delete, pure-virtual/atexit stubs
+- [x] Kernel loader + API table (`kernel/exc.asm`), `open <file>.exc` command, built-in apps in `kernel/apps_data.asm`
+- [x] Example apps: hello (global constructor, new/delete) and counter (ticks, yield)
+- [x] Bootloader loads the kernel in two reads (64 sectors to 0x8000, 32 to 0x10000); 96-sector / 48 KiB capacity
+- [x] Verified in QEMU: open hello.exc, open counter.exc, open missing.exc, tasks still works
+- [ ] A real on-disk filesystem so apps can be added without rebuilding the kernel
+- [ ] Exceptions / RTTI in apps (needs unwind tables and a bigger runtime)
+
 ## Stanje projekta na srpskom
 
 Osnovna struktura projekta je postavljena, bootloader je spojen sa izgradnjom diska i jezgro ima ulaznu tačku na adresi `0x8000`. Trenutna implementacija radi u 32-bitnom zaštitenom režimu; pun prelaz u 64-bitni režim još nije završen.

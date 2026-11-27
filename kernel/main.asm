@@ -15,6 +15,8 @@ extern sysmain_task_state
 extern sysmain_exit
 extern sysmain_list
 extern sysmain_idle_task
+extern exc_open
+
 extern sysmain_net_task
 extern sysmain_monitor_task
 extern task_idle_name
@@ -28,6 +30,8 @@ global print_string
 global newline
 global print_char
 global print_number
+global clear_screen
+global wait_for_key
 
 ; Constants
 VGA_MEMORY equ 0xB8000
@@ -828,7 +832,21 @@ process_command:
     test eax, eax
     jz .tasks_cmd
 
-    ; Unknown command
+    ; Check for "open <file>.exc": a prefix match, like "network ".
+    ; The filename starts right after the space.
+    mov esi, input_buffer
+    mov edi, cmd_open_prefix
+    mov ecx, 5
+.open_prefix_loop:
+    mov al, [esi]
+    cmp al, [edi]
+    jne .unknown
+    inc esi
+    inc edi
+    loop .open_prefix_loop
+    jmp .open_cmd
+
+.unknown:
     mov esi, unknown_msg
     call print_string
     call newline
@@ -928,6 +946,11 @@ process_command:
 
 .tasks_cmd:
     call sysmain_list
+    jmp .done
+
+.open_cmd:
+    ; ESI already points at the filename (input_buffer + 5).
+    call exc_open
     jmp .done
 
 .done:
@@ -1460,7 +1483,7 @@ make_directory:
 welcome_msg db 'FemboyOS - V0.0.5', 0
 prompt_msg db 'host@femboyOS> ', 0
 unknown_msg db 'Unknown command. Type "help" for available commands.', 0
-help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start 5Desk desktop', 10, '  setupGUI - Configure GUI mode', 10, '  tasks - List Sysmain tasks', 0
+help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start 5Desk desktop', 10, '  setupGUI - Configure GUI mode', 10, '  tasks - List Sysmain tasks', 10, '  open <file>.exc - Run a .exc app', 0
 version_msg db 'FemboyOS version 1.0 - 32-bit operating system', 0
 cmd_help db 'help', 0
 cmd_clear db 'clear', 0
@@ -1487,6 +1510,7 @@ cmd_gui db 'GUI', 0
 cmd_tasks db 'tasks', 0
 cmd_network db 'network', 0
 cmd_network_prefix db 'network ', 0
+cmd_open_prefix db 'open ', 0
 
 ; Disk listing strings
 listdisk_header db 'Available Storage Devices:', 0

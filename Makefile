@@ -43,14 +43,21 @@ C_SOURCES = $(wildcard $(GUI_DIR)/*.c)
 KERNEL_OBJECTS = $(patsubst %.asm,$(BUILD_DIR)/%.o,$(notdir $(KERNEL_SOURCES)))
 C_OBJECTS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(notdir $(C_SOURCES)))
 
-ALL_OBJECTS = $(KERNEL_OBJECTS) $(C_OBJECTS) build/network.o build/sysmain.o
+ALL_OBJECTS = $(KERNEL_OBJECTS) $(C_OBJECTS) build/network.o build/sysmain.o build/exc.o build/apps_data.o
+
+# .exc apps, built from C++ with tools/excc (see docs/ExcApps.md).
+# Defined here, above the rules that use them: make expands explicit
+# rule prerequisites when it reads the rule.
+APPS_DIR = apps
+APPS = $(APPS_DIR)/hello.exc $(APPS_DIR)/counter.exc $(APPS_DIR)/minimal.exc
+EXC_RUNTIME = runtime/exc.h runtime/crt0.S runtime/api_wrappers.S runtime/excrt.cpp tools/exc.ld tools/mkexc.py
 
 # Compile C files
 $(BUILD_DIR)/%.o: $(GUI_DIR)/%.c | $(BUILD_DIR)
 	$(CC) $(CC_FLAGS) -o $@ -c $<
 
 # Targets
-.PHONY: all clean run debug
+.PHONY: all clean run debug apps
 
 all: $(BUILD_DIR)/femboykernel.img
 
@@ -71,6 +78,26 @@ $(BUILD_DIR)/network.o: $(KERNEL_DIR)/network.asm | $(BUILD_DIR)
 
 $(BUILD_DIR)/sysmain.o: $(KERNEL_DIR)/sysmain.asm | $(BUILD_DIR)
 	$(ASM) $(ASM_FLAGS) -o $@ $<
+
+# .exc app loader (kernel/exc.asm)
+$(BUILD_DIR)/exc.o: $(KERNEL_DIR)/exc.asm | $(BUILD_DIR)
+	$(ASM) $(ASM_FLAGS) -o $@ $<
+
+# Built-in .exc apps, embedded in the kernel (needs the .exc files)
+$(BUILD_DIR)/apps_data.o: $(KERNEL_DIR)/apps_data.asm $(APPS) | $(BUILD_DIR)
+	$(ASM) $(ASM_FLAGS) -o $@ $<
+
+$(APPS_DIR)/hello.exc: $(APPS_DIR)/hello.cpp tools/excc $(EXC_RUNTIME)
+	./tools/excc $< -o $@
+
+$(APPS_DIR)/counter.exc: $(APPS_DIR)/counter.cpp tools/excc $(EXC_RUNTIME)
+	./tools/excc $< -o $@
+
+$(APPS_DIR)/minimal.exc: $(APPS_DIR)/minimal.cpp tools/excc $(EXC_RUNTIME)
+	./tools/excc $< -o $@
+
+# Build just the .exc apps
+apps: $(APPS)
 
 $(BUILD_DIR)/memory.o: $(KERNEL_DIR)/memory.asm | $(BUILD_DIR)
 	$(ASM) $(ASM_FLAGS) -o $@ $<

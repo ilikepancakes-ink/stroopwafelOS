@@ -28,6 +28,7 @@ Once booted, the kernel's command loop in `kernel/main.asm` recognizes these com
 - `GUI` - Start the 5Desk desktop (runs as a Sysmain task)
 - `setupGUI` - Configure GUI mode
 - `tasks` - List Sysmain tasks, with states, priorities, ticks and monitor/net cycle counters
+- `open <file>.exc` - Run a .exc app (e.g. `open hello.exc`). Unlike the other commands it takes an argument: the dispatch prefix-matches `open ` and passes the rest as the filename, like `network <subcommand>`. See [ExcApps](ExcApps.md).
 - `network [status|dhcp|devices]` - Network management. The dispatch prefix-matches `network ` (8 chars) before the exact check, so the subcommand reaches the parser in `kernel/network.asm`; bare `network` still reports an unknown subcommand.
 
 The `help` text in the kernel lists `echo [text]`, `touch [file]`, `cat [file]`, `write [file] [content]` and `network [status|dhcp|devices]`, but the dispatch matches the whole line exactly, so those commands only work as bare words and their arguments are never passed — with one exception: `network` is prefix-matched on `network ` (8 chars) before the exact check, so `network status`, `network dhcp` and `network devices` reach the parser in `kernel/network.asm`.
@@ -38,7 +39,7 @@ Not available at the prompt: `disks`, `smart`, `ramtest`, `cpuinfo`, `thermal`, 
 
 Nakon uspešnog pokretanja, StroopwafelOS jezgro prihvata tekstualne komande iz `kernel/main.asm`. Poređenje je tačno i osetljivo na velika i mala slova, a nijedna komanda ne prihvata argument — cela uneta linija mora tačno da se poklopi.
 
-Dostupne komande su: `help`, `clear`, `version`, `listdisk`, `sysinfo`, `ls`/`dir`, `pwd`, `date`, `time`, `uptime`, `whoami`, `echo`, `reboot`, `shutdown`, `touch`, `cat`, `write`, `rm`, `mkdir`, `GUI`, `setupGUI`, `tasks` i `network`. Komanda `tasks` prikazuje tabelu Sysmain zadataka (stanje, prioritet, tikovi, brojači ciklusa).
+Dostupne komande su: `help`, `clear`, `version`, `listdisk`, `sysinfo`, `ls`/`dir`, `pwd`, `date`, `time`, `uptime`, `whoami`, `echo`, `reboot`, `shutdown`, `touch`, `cat`, `write`, `rm`, `mkdir`, `GUI`, `setupGUI`, `tasks`, `network` i `open <fajl>.exc`. Komanda `tasks` prikazuje tabelu Sysmain zadataka (stanje, prioritet, tikovi, brojači ciklusa). Komanda `open` je izuzetak od pravila tačnog poklapanja: prihvata argument i pokreće .exc aplikaciju.
 
 Komande `touch`, `cat` i `write` samo ispisuju unapred pripremljene poruke, a `rm` i `mkdir` javljaju da nisu implementirane. Tekst komande `help` u jezgru navodi argumente poput `echo [tekst]` i `network [status|dhcp|devices]`, ali ih petlja za komande ne prihvata jer upoređuje celu unetu liniju — uz jedan izuzetak: `network` se prvo proverava prefiksom `network ` (8 karaktera), pa `network status`, `network dhcp` i `network devices` stižu do parsera u `kernel/network.asm`. Samo `network` bez argumenta i dalje javlja nepoznatu potkomandu.
 

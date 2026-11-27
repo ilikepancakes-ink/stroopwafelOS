@@ -1,0 +1,62 @@
+#!/bin/bash
+# excc — the StroopwafelOS .exc compiler.
+# Kompajler za StroopwafelOS .exc aplikacije.
+#
+# Usage: tools/excc apps/hello.cpp [-o apps/hello.exc] [-n hello]
+#
+# Compiles one freestanding C++ file into a .exc app: the kernel's C++
+# runtime (runtime/crt0.S, runtime/api_wrappers.S, runtime/excrt.cpp)
+# is linked in, the result is linked at 0x30000 with tools/exc.ld,
+# flattened with objcopy, and wrapped with tools/mkexc.py.
+#
+# An app may only include runtime/exc.h (no standard headers) and may
+# not use exceptions, RTTI, or the standard library. See docs/ExcApps.md.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SRC=""
+OUT=""
+NAME=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) OUT="$2"; shift 2 ;;
+        -n) NAME="$2"; shift 2 ;;
+        -*) echo "excc: unknown option $1" >&2; exit 1 ;;
+        *)  if [ -n "$SRC" ]; then echo "excc: only one source file" >&2; exit 1; fi
+            SRC="$1"; shift ;;
+    esac
+done
+
+if [ -z "$SRC" ]; then
+    echo "Usage: excc <app.cpp> [-o <app.exc>] [-n <name>]" >&2
+    exit 1
+fi
+if [ -z "$OUT" ]; then
+    OUT="${SRC%.cpp}.exc"
+fi
+if [ -z "$NAME" ]; then
+    NAME="$(basename "${OUT%.exc}")"
+fi
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+CXX="${CXX:-g++}"
+CXXFLAGS="-m32 -ffreestanding -nostdlib -nostdinc -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-builtin -fno-pie -no-pie -fno-pic -Wall -Wextra -I$ROOT/runtime"
+
+# Runtime objects.
+nasm -f elf32 -o "$TMP/crt0.o" "$ROOT/runtime/crt0.S"
+nasm -f elf32 -o "$TMP/api_wrappers.o" "$ROOT/runtime/api_wrappers.S"
+$CXX $CXXFLAGS -c "$ROOT/runtime/excrt.cpp" -o "$TMP/excrt.o"
+
+# The app.
+$CXX $CXXFLAGS -c "$SRC" -o "$TMP/app.o"
+
+# Link at 0x30000, flatten, wrap.
+ld -m elf_i386 -T "$ROOT/tools/exc.ld" -o "$TMP/app.elf" \
+    "$TMP/crt0.o" "$TMP/app.o" "$TMP/excrt.o" "$TMP/api_wrappers.o"
+objcopy -O binary "$TMP/app.elf" "$TMP/app.bin"
+python3 "$ROOT/tools/mkexc.py" "$TMP/app.bin" -o "$OUT" -n "$NAME"
+
+echo "Built $OUT"

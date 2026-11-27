@@ -31,6 +31,6 @@ All docs live in [`docs/`](docs/Main.md).
 
 StroopwafelOS je operativni sistem napravljen od nule za arhitekturu x86 u asembleru i C jeziku. Projekat sadrži bootloader koji se pokreće u 16-bitnom BIOS režimu, prelazi u 32-bitni zaštiteni režim i prebacuje izvršavanje na jezgro.
 
-Jezgro u direktorijumu `kernel/` obezbeđuje VGA tekstualni prikaz, komandnu liniju i osnovne hardverske module. Grafički deo se nalazi u `gui/`: komanda `GUI` pokreće radno okruženje 5Desk (prozori, pokretač, radni prostori, teme), opisano u [docs/5Desk.md](docs/5Desk.md). Zajednički asembler fajlovi i konstante nalaze se u `include/`.
+Jezgro u direktorijumu `kernel/` obezbeđuje VGA tekstualni prikaz, komandnu liniju i osnovne hardverske module. Grafički deo se nalazi u `gui/`: komanda `GUI` pokreće radno okruženje 5Desk (prozori, pokretač, radni prostori, teme), opisano u [docs/5Desk.md](docs/5Desk.md). C++ aplikacije sa ekstenzijom `.exc` pišu se u `apps/`, kompajliraju alatom `tools/excc` i pokreću komandom `open <fajl>.exc`, opisano u [docs/ExcApps.md](docs/ExcApps.md). Zajednički asembler fajlovi i konstante nalaze se u `include/`.
 
 Za izgradnju koristi se `make all`; rezultat se nalazi u `build/femboykernel.img`. Slika se može pokrenuti u QEMU: `make run`. Detaljni koraci i opis alata nalaze se u [dokumentaciji](docs/Main.md).
