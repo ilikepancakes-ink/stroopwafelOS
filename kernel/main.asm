@@ -22,6 +22,16 @@ extern sysmain_monitor_task
 extern task_idle_name
 extern task_monitor_name
 extern task_net_name
+extern fs_init
+extern fs_load
+extern fs_save
+extern fs_list
+extern fs_delete
+extern fs_size
+extern heap_init
+extern heap_free_bytes
+extern interrupts_init
+extern sysmain_ticks
 
 ; Global symbols for network module
 global input_buffer
@@ -32,15 +42,15 @@ global print_char
 global print_number
 global clear_screen
 global wait_for_key
+global set_cursor
+global set_text_attr
+global wait_for_keycode
 
 ; Constants
 VGA_MEMORY equ 0xB8000
 VGA_WIDTH equ 80
 VGA_HEIGHT equ 25
-VGA_COLOR equ 0x0F  ; White on black
-
-; Simple filesystem (much smaller)
-MAX_FILES equ 4
+VGA_COLOR equ 0x0F  ; White on black (default text_attr)
 
 _start:
     ; Kernel entry point. Sysmain owns the CPU from here: the shell,
@@ -48,8 +58,15 @@ _start:
     ; and sysmain_run never returns (see kernel/sysmain.asm).
     call clear_screen
 
-    ; Initialize simple filesystem
-    mov dword [file_count], 2  ; Start with 2 default files
+    ; Initialize the kernel heap (the filesystem allocates from
+    ; it), then the real filesystem (seeds welcome.txt, readme.txt).
+    call heap_init
+    call fs_init
+
+    ; Initialize interrupts (IDT, PIC, PIT) before the scheduler
+    ; starts. Interrupts stay disabled until the first task's
+    ; interrupt frame enables them (see kernel/interrupts.asm).
+    call interrupts_init
 
     ; Initialize the scheduler and spawn the built-in tasks.
     call sysmain_init
@@ -98,9 +115,11 @@ clear_screen:
     mov ecx, (VGA_WIDTH * VGA_HEIGHT) / 2
     rep stosd
 
-    ; Reset cursor position
+    ; Reset cursor position and the text attribute.
     mov dword [cursor_x], 0
     mov dword [cursor_y], 0
+    mov byte [text_attr], VGA_COLOR
+    call update_hw_cursor
     ret
 
 ; Print a null-terminated string
@@ -133,9 +152,11 @@ print_char:
     shl ebx, 1           ; Multiply by 2 (char + attribute)
     add ebx, VGA_MEMORY
 
-    ; Write character and attribute
+    ; Write character and attribute (the current text_attr, so a
+    ; full-screen app can draw inverse-video bars).
     mov [ebx], al
-    mov byte [ebx + 1], VGA_COLOR
+    mov ah, [text_attr]
+    mov [ebx + 1], ah
 
     ; Advance cursor
     inc dword [cursor_x]
@@ -185,6 +206,71 @@ scroll_screen:
     mov ecx, VGA_WIDTH / 2
     rep stosd
 
+    popa
+    ret
+
+; --- Screen positioning for full-screen apps ------------------------------
+; The shell never needed these (it just prints and scrolls), but a
+; text editor does: it places the cursor and draws inverse-video
+; bars. The hardware cursor is programmed too, so the blinking
+; cursor follows the editor instead of staying at the top-left
+; where the BIOS left it.
+
+; Update the hardware (CRT) cursor from cursor_x/cursor_y.
+; Preserves all registers.
+update_hw_cursor:
+    pusha
+    mov eax, [cursor_y]
+    imul eax, VGA_WIDTH
+    add eax, [cursor_x]
+    mov ebx, eax
+    mov dx, 0x3D4
+    mov al, 0x0F                ; cursor location, low byte
+    out dx, al
+    mov dx, 0x3D5
+    mov al, bl
+    out dx, al
+    mov dx, 0x3D4
+    mov al, 0x0E                ; cursor location, high byte
+    out dx, al
+    mov dx, 0x3D5
+    mov al, bh
+    out dx, al
+    popa
+    ret
+
+; Set the cursor position. EAX = x (0-79), EBX = y (0-24).
+; Clamps out-of-range values. Preserves all registers.
+set_cursor:
+    pusha
+    cmp eax, VGA_WIDTH - 1
+    jle .x_ok
+    mov eax, VGA_WIDTH - 1
+.x_ok:
+    cmp eax, 0
+    jge .x_done
+    mov eax, 0
+.x_done:
+    cmp ebx, VGA_HEIGHT - 1
+    jle .y_ok
+    mov ebx, VGA_HEIGHT - 1
+.y_ok:
+    cmp ebx, 0
+    jge .y_done
+    mov ebx, 0
+.y_done:
+    mov [cursor_x], eax
+    mov [cursor_y], ebx
+    call update_hw_cursor
+    popa
+    ret
+
+; Set the attribute byte print_char uses (e.g. 0x07 normal,
+; 0x70 black on white for a status bar). EAX = attribute.
+; Preserves all registers.
+set_text_attr:
+    pusha
+    mov [text_attr], al
     popa
     ret
 
@@ -641,6 +727,210 @@ scancode_to_ascii:
 .apostrophe: mov al, "'"
     ret
 
+; --- Extended keyboard input for full-screen apps -------------------------
+; wait_for_key (above) returns one ASCII byte and drops everything
+; else: arrows, Home/End, Delete and Ctrl+letter all come back as 0,
+; because scancode_to_ascii has no E0 handling and no Ctrl state.
+; A text editor needs exactly those keys, so this is a second,
+; richer reader. The shell keeps using wait_for_key; apps use this.
+;
+; Returns EAX = key event:
+;   bits 0-7:   ASCII (Ctrl+letter -> 1..26, 0 if the key has none)
+;   bits 8-15:  special key: 1 Up, 2 Down, 3 Left, 4 Right, 5 Home,
+;               6 End, 7 PgUp, 8 PgDn, 9 Delete, 10 Insert
+;   bit 16: Ctrl held, bit 17: Alt held, bit 18: Shift held
+; Modifier presses/releases and unknown keys (F-keys, Caps Lock)
+; return no event — this function waits for a real key. It yields
+; to Sysmain while polling, like wait_for_key does.
+wait_for_keycode:
+    pusha
+.wait:
+    in al, 0x64
+    test al, 1
+    jz .poll
+    in al, 0x60
+    cmp al, 0xE0
+    je .e0_prefix
+    test al, 0x80
+    jnz .release
+    ; --- key press, AL = make code ---
+    cmp byte [kbd_e0], 1
+    je .e0_press
+    cmp al, 0x2A                ; left Shift
+    je .shift_on
+    cmp al, 0x36                ; right Shift
+    je .shift_on
+    cmp al, 0x1D                ; left Ctrl
+    je .ctrl_on
+    cmp al, 0x38                ; left Alt
+    je .alt_on
+    jmp .translate
+.e0_press:
+    mov byte [kbd_e0], 0
+    cmp al, 0x1D                ; right Ctrl
+    je .ctrl_on
+    cmp al, 0x38                ; right Alt
+    je .alt_on
+    cmp al, 0x2A                ; fake shift the keypad sends — ignore
+    je .wait
+    cmp al, 0x36
+    je .wait
+    jmp .translate              ; E0 nav keys share the special table
+.translate:
+    movzx ebx, al
+    movzx eax, byte [kbd_special + ebx]
+    test eax, eax
+    jnz .special_event
+    cmp byte [shift_pressed], 1
+    je .shifted
+    movzx eax, byte [kbd_ascii + ebx]
+    jmp .ascii_event
+.shifted:
+    movzx eax, byte [kbd_ascii_shift + ebx]
+.ascii_event:
+    ; Ctrl+letter -> control code 1..26.
+    cmp byte [ctrl_pressed], 1
+    jne .build
+    cmp eax, 'a'
+    jb .build
+    cmp eax, 'z'
+    ja .build
+    and eax, 0x1F
+.build:
+    cmp byte [ctrl_pressed], 1
+    jne .no_ctrl
+    or eax, 0x10000
+.no_ctrl:
+    cmp byte [alt_pressed], 1
+    jne .no_alt
+    or eax, 0x20000
+.no_alt:
+    cmp byte [shift_pressed], 1
+    jne .done
+    or eax, 0x40000
+.done:
+    mov [esp + 28], eax
+    popa
+    ret
+.special_event:
+    shl eax, 8                  ; special id into bits 8-15
+    jmp .build
+.e0_prefix:
+    mov byte [kbd_e0], 1
+    jmp .wait
+.release:
+    and al, 0x7F
+    cmp byte [kbd_e0], 1
+    je .e0_release
+    cmp al, 0x2A
+    je .shift_off
+    cmp al, 0x36
+    je .shift_off
+    cmp al, 0x1D
+    je .ctrl_off
+    cmp al, 0x38
+    je .alt_off
+    jmp .wait
+.e0_release:
+    mov byte [kbd_e0], 0
+    cmp al, 0x1D
+    je .ctrl_off
+    cmp al, 0x38
+    je .alt_off
+    jmp .wait
+.shift_on:
+    mov byte [shift_pressed], 1
+    jmp .wait
+.shift_off:
+    mov byte [shift_pressed], 0
+    jmp .wait
+.ctrl_on:
+    mov byte [ctrl_pressed], 1
+    jmp .wait
+.ctrl_off:
+    mov byte [ctrl_pressed], 0
+    jmp .wait
+.alt_on:
+    mov byte [alt_pressed], 1
+    jmp .wait
+.alt_off:
+    mov byte [alt_pressed], 0
+    jmp .wait
+.poll:
+    inc dword [kbd_poll_count]
+    cmp dword [kbd_poll_count], 2048
+    jl .wait
+    mov dword [kbd_poll_count], 0
+    call sysmain_yield
+    jmp .wait
+
+section .rodata
+; Scancode -> ASCII, US layout, set 1. Index = make code (0x00-0x7F).
+; 0 means the key has no ASCII (modifier, F-key, keypad nav key).
+kbd_ascii:
+    db 0, 0, '1','2','3','4','5','6','7','8','9','0','-','=', 8, 9
+    db 'q','w','e','r','t','y','u','i','o','p','[',']', 13, 0, 'a','s'
+    db 'd','f','g','h','j','k','l',';', 39, 96, 0, 92, 'z','x','c','v'
+    db 'b','n','m',',','.','/', 0, 0, 0, ' ', 0, 0, 0, 0, 0, 0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+kbd_ascii_shift:
+    db 0, 0, '!','@','#','$','%','^','&','*','(',')','_','+', 8, 9
+    db 'Q','W','E','R','T','Y','U','I','O','P','{','}', 13, 0, 'A','S'
+    db 'D','F','G','H','J','K','L',':', 34, '~', 0, 124, 'Z','X','C','V'
+    db 'B','N','M','<','>','?', 0, 0, 0, ' ', 0, 0, 0, 0, 0, 0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+; Scancode -> special key id (1 Up, 2 Down, 3 Left, 4 Right, 5 Home,
+; 6 End, 7 PgUp, 8 PgDn, 9 Delete, 10 Insert). Covers both the E0
+; arrows and the keypad keys (0x47-0x53) with NumLock off.
+kbd_special:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0, 5, 1, 7, 0, 3, 0, 4, 0, 6
+    db 2, 8, 10, 9, 0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+
+section .text
+
+; Match a command word at the start of the input line.
+; ESI = input, EDI = command word (e.g. "cat").
+; Returns EAX = 0 if the input is exactly the word or the word
+; followed by a space (the word plus arguments), nonzero otherwise.
+; Preserves ESI and EDI.
+cmd_match:
+    pusha
+.loop:
+    mov al, [edi]
+    test al, al
+    jz .word_done
+    cmp al, [esi]
+    jne .no
+    inc esi
+    inc edi
+    jmp .loop
+.word_done:
+    ; The word ended. Match if the input is at NUL (exact) or ' '.
+    cmp byte [esi], 0
+    je .yes
+    cmp byte [esi], ' '
+    je .yes
+.no:
+    mov dword [esp + 28], 1
+    popa
+    ret
+.yes:
+    mov dword [esp + 28], 0
+    popa
+    ret
+
 ; Process the command in input_buffer
 process_command:
     pusha
@@ -733,10 +1023,10 @@ process_command:
     test eax, eax
     jz .whoami_cmd
 
-    ; Check for "echo" command
+    ; Check for "echo" command (exact, or "echo ..." with text)
     mov esi, input_buffer
     mov edi, cmd_echo
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .echo_cmd
 
@@ -754,38 +1044,38 @@ process_command:
     test eax, eax
     jz .shutdown_cmd
 
-    ; Check for "touch" command
+    ; Check for "touch" command (exact, or "touch <file>")
     mov esi, input_buffer
     mov edi, cmd_touch
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .touch_cmd
 
-    ; Check for "cat" command
+    ; Check for "cat" command (exact, or "cat <file>")
     mov esi, input_buffer
     mov edi, cmd_cat
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .cat_cmd
 
-    ; Check for "rm" command
+    ; Check for "rm" command (exact, or "rm <file>")
     mov esi, input_buffer
     mov edi, cmd_rm
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .rm_cmd
 
-    ; Check for "mkdir" command
+    ; Check for "mkdir" command (exact, or "mkdir <dir>")
     mov esi, input_buffer
     mov edi, cmd_mkdir
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .mkdir_cmd
 
-    ; Check for "write" command
+    ; Check for "write" command (exact, or "write <file> <text>")
     mov esi, input_buffer
     mov edi, cmd_write
-    call strcmp
+    call cmd_match
     test eax, eax
     jz .write_cmd
 
@@ -832,6 +1122,26 @@ process_command:
     test eax, eax
     jz .tasks_cmd
 
+    ; Check for "nano" / "nano <file>": a shell shortcut for
+    ; "open nano.exc <file>". Exact "nano" runs the editor with no
+    ; file; "nano <file>" opens that file.
+    mov esi, input_buffer
+    mov edi, cmd_nano
+    call strcmp
+    test eax, eax
+    jz .nano_cmd
+    mov esi, input_buffer
+    mov edi, cmd_nano_prefix
+    mov ecx, 5
+.nano_prefix_loop:
+    mov al, [esi]
+    cmp al, [edi]
+    jne .check_open
+    inc esi
+    inc edi
+    loop .nano_prefix_loop
+    jmp .nano_cmd
+.check_open:
     ; Check for "open <file>.exc": a prefix match, like "network ".
     ; The filename starts right after the space.
     mov esi, input_buffer
@@ -950,6 +1260,35 @@ process_command:
 
 .open_cmd:
     ; ESI already points at the filename (input_buffer + 5).
+    call exc_open
+    jmp .done
+
+.nano_cmd:
+    ; Build "nano.exc" + the arguments in nano_cmd_buf and run it
+    ; through exc_open, which splits the app name from the args.
+    mov edi, nano_cmd_buf
+    mov esi, nano_exc_name
+.copy_name:
+    lodsb
+    test al, al
+    jz .name_done
+    stosb
+    jmp .copy_name
+.name_done:
+    cmp byte [input_buffer + 4], ' '
+    jne .run
+    mov al, ' '
+    stosb
+    mov esi, input_buffer + 5
+.copy_args:
+    lodsb
+    test al, al
+    jz .run
+    stosb
+    jmp .copy_args
+.run:
+    mov byte [edi], 0
+    mov esi, nano_cmd_buf
     call exc_open
     jmp .done
 
@@ -1121,30 +1460,71 @@ show_sysinfo:
     ; Get memory info
     call get_memory_info
 
-    mov esi, sysinfo_uptime
-    call print_string
-    call newline
+    ; Uptime (real, from the PIT tick count)
+    call show_uptime
 
     call newline
     popa
     ret
 
-; Get basic memory information
+; Get memory information (real: CMOS memory size + heap free).
+; CMOS 0x17/0x18 hold the KB above 1 MB (binary, not BCD), capped
+; at 0xFFFF; when it is capped the memory above 16 MB is in
+; 0x34/0x35, in 64 KB units. So: total = 1 MB + ext when ext is
+; not capped, else 1 MB + 15 MB (the 1-16 MB region) + ext2 * 64 KB.
 get_memory_info:
     pusha
 
     mov esi, sysinfo_memory
     call print_string
 
-    ; Simple memory detection (basic)
-    mov esi, memory_basic
+    mov al, 0x17
+    call cmos_read
+    movzx ebx, al
+    mov al, 0x18
+    call cmos_read
+    movzx eax, al
+    shl eax, 8
+    or ebx, eax                 ; EBX = KB above 1 MB (capped at 0xFFFF)
+    cmp ebx, 0xFFFF
+    jne .not_capped
+    ; Capped: use the above-16 MB count from 0x34/0x35.
+    mov al, 0x34
+    call cmos_read
+    movzx ecx, al
+    mov al, 0x35
+    call cmos_read
+    movzx eax, al
+    shl eax, 8
+    or ecx, eax                 ; ECX = 64 KB units above 16 MB
+    shl ecx, 6                  ; ECX = KB above 16 MB
+    mov ebx, 1024 + 15360       ; 1 MB + the 1-16 MB region
+    add ebx, ecx                ; EBX = total KB
+    jmp .have_kb
+.not_capped:
+    add ebx, 1024               ; EBX = total KB
+.have_kb:
+    mov eax, ebx
+    xor edx, edx
+    mov ecx, 1024
+    div ecx                     ; EAX = total MB
+    call print_number
+    mov esi, mem_mb_suffix
+    call print_string
+    call newline
+
+    mov esi, heap_free_msg
+    call print_string
+    call heap_free_bytes
+    call print_number
+    mov esi, mem_bytes_suffix
     call print_string
     call newline
 
     popa
     ret
 
-; List files (simplified)
+; List files (real: reads the filesystem)
 list_files:
     pusha
 
@@ -1152,19 +1532,42 @@ list_files:
     call print_string
     call newline
 
-    ; Show default files
-    mov esi, ls_file1
+    mov edi, cat_buf
+    mov ecx, 4096
+    call fs_list
+    mov ebp, eax                ; total file count
+    mov edx, cat_buf            ; pointer to the first name
+    mov ebx, ebp                ; files remaining
+.list_loop:
+    test ebx, ebx
+    jz .total
+    mov esi, ls_prefix
+    call print_string
+    mov esi, edx
+    call print_string           ; the name
+    mov esi, ls_size_open
+    call print_string
+    mov esi, edx
+    call fs_size
+    call print_number
+    mov esi, ls_size_close
     call print_string
     call newline
-    mov esi, ls_file2
-    call print_string
-    call newline
-
-    ; Show file count
+    ; Advance EDX past the name's NUL.
+.advance:
+    cmp byte [edx], 0
+    je .advanced
+    inc edx
+    jmp .advance
+.advanced:
+    inc edx
+    dec ebx
+    jmp .list_loop
+.total:
     call newline
     mov esi, total_files_msg
     call print_string
-    mov eax, [file_count]
+    mov eax, ebp
     call print_number
     mov esi, files_found_suffix
     call print_string
@@ -1327,10 +1730,40 @@ bcd_to_bin:
     pop bx
     ret
 
-; Show system uptime
+; Show system uptime (real: the PIT tick count is 100 Hz, so
+; seconds = sysmain_ticks / 100).
 show_uptime:
     pusha
-    mov esi, uptime_msg
+    mov esi, uptime_prefix
+    call print_string
+    mov eax, [sysmain_ticks]
+    xor edx, edx
+    mov ecx, 100
+    div ecx                     ; EAX = total seconds
+    mov ebx, eax
+    xor edx, edx
+    mov ecx, 86400
+    div ecx                     ; EAX = days, EDX = remainder
+    call print_number
+    mov esi, uptime_days
+    call print_string
+    mov eax, edx
+    xor edx, edx
+    mov ecx, 3600
+    div ecx                     ; EAX = hours, EDX = remainder
+    call print_number
+    mov esi, uptime_hours
+    call print_string
+    mov eax, edx
+    xor edx, edx
+    mov ecx, 60
+    div ecx                     ; EAX = minutes, EDX = seconds
+    call print_number
+    mov esi, uptime_minutes
+    call print_string
+    mov eax, edx
+    call print_number
+    mov esi, uptime_seconds
     call print_string
     call newline
     popa
@@ -1369,38 +1802,68 @@ echo_command:
     popa
     ret
 
-; Reboot the system
+; Reboot the system (real: pulse the CPU reset line through the
+; keyboard controller, port 0x64 command 0xFE). The old code
+; triple-faulted by writing to address 0 — a crash, not a reboot.
 reboot_system:
     pusha
     mov esi, reboot_msg
     call print_string
     call newline
 
-    ; Wait a moment
-    mov ecx, 0x1000000
-.wait_loop:
-    loop .wait_loop
+    ; Wait for the controller's input buffer to drain, then send
+    ; the reset command.
+.wait:
+    in al, 0x64
+    test al, 0x02               ; input buffer full?
+    jnz .wait
+    mov al, 0xFE
+    out 0x64, al
 
-    ; Triple fault to reboot (crude but effective)
-    mov eax, 0
-    mov [eax], eax  ; Write to null pointer
+    ; If the reset did not happen, halt.
+    cli
+    hlt
+    jmp $
 
-    popa
-    ret
-
-; Shutdown the system (halt)
+; Shutdown the system (real: ACPI poweroff). The PM1a control
+; register on QEMU/Bochs (PIIX4) is port 0x4004; writing 0x2000
+; sets SLP_EN with SLP_TYP 0 (S5, soft off). On hardware that is
+; not QEMU/Bochs this port is not the PM1a block, so if nothing
+; powers off we fall back to halting (the old behaviour).
 shutdown_system:
     pusha
     mov esi, shutdown_msg
     call print_string
     call newline
 
-    ; Disable interrupts and halt
+    ; ACPI poweroff: write SLP_EN (bit 13) with SLP_TYP 0 (S5) to
+    ; the PM1a control register. Its port is not fixed — it comes
+    ; from the PIIX4 power-management function's PMBA register
+    ; (PCI bus 0, device 1, function 3, config offset 0x40), so
+    ; read that first instead of assuming 0x4004. If the PMBA is
+    ; unprogrammed, fall back to the usual QEMU/Bochs 0x4004.
+    ; (Writing to the immediate port 0x4004 does not work: NASM
+    ; silently truncates it to 0x04. The port must go through DX.)
+    mov eax, 0x80000B40         ; PCI config address: bus 0, dev 1,
+                                ; func 3, register 0x40 (PMBA)
+    mov dx, 0xCF8
+    out dx, eax
+    mov dx, 0xCFC
+    in eax, dx                  ; EAX = PMBA (bit 0 = I/O space)
+    and eax, 0xFFFE             ; clear the I/O-space flag
+    cmp eax, 0
+    jne .have_pmba
+    mov eax, 0x4000             ; unprogrammed: assume QEMU/Bochs
+.have_pmba:
+    add eax, 4                  ; PM1a control register
+    mov dx, ax
+    mov ax, 0x2000              ; SLP_EN + SLP_TYP 0 (S5)
+    out dx, ax
+
+    ; Fallback: halt.
     cli
     hlt
-
-    popa
-    ret
+    jmp $
 
 ; Simple print number function
 print_number:
@@ -1436,10 +1899,46 @@ print_number:
     popa
     ret
 
-; Simplified filesystem commands (stubs)
+; Get the argument after the command word.
+; ECX = length of the command word (e.g. 3 for "cat").
+; Returns ESI = pointer into input_buffer at the first argument
+; character (spaces skipped), or at the NUL if there is no argument.
+cmd_arg:
+    mov esi, input_buffer
+    add esi, ecx
+.skip:
+    cmp byte [esi], ' '
+    jne .done
+    inc esi
+    jmp .skip
+.done:
+    ret
+
+; Filesystem commands (real now — see kernel/fs.asm).
 touch_file:
     pusha
+    mov ecx, 5
+    call cmd_arg
+    cmp byte [esi], 0
+    je .usage
+    mov edi, 0
+    mov ecx, 0
+    call fs_save
+    test eax, eax
+    jnz .fail
     mov esi, file_created_msg
+    call print_string
+    call newline
+    popa
+    ret
+.usage:
+    mov esi, touch_usage_msg
+    call print_string
+    call newline
+    popa
+    ret
+.fail:
+    mov esi, fs_full_msg
     call print_string
     call newline
     popa
@@ -1447,7 +1946,41 @@ touch_file:
 
 cat_file:
     pusha
-    mov esi, cat_demo_msg
+    mov ecx, 3
+    call cmd_arg
+    cmp byte [esi], 0
+    je .usage
+    mov edx, esi                ; save the filename
+    mov edi, cat_buf
+    mov ecx, 4095               ; leave room for the NUL
+    call fs_load
+    cmp eax, -1
+    je .not_found
+    cmp eax, -2
+    je .too_big
+    mov ebx, eax
+    mov byte [cat_buf + ebx], 0
+    mov esi, cat_buf
+    call print_string
+    call newline
+    popa
+    ret
+.usage:
+    mov esi, cat_usage_msg
+    call print_string
+    call newline
+    popa
+    ret
+.not_found:
+    mov esi, file_notfound_msg
+    call print_string
+    mov esi, edx
+    call print_string
+    call newline
+    popa
+    ret
+.too_big:
+    mov esi, file_too_big_msg
     call print_string
     call newline
     popa
@@ -1455,16 +1988,82 @@ cat_file:
 
 write_file:
     pusha
+    mov ecx, 5
+    call cmd_arg
+    cmp byte [esi], 0
+    je .usage
+    ; ESI = "filename content...". Find the space after the filename.
+    mov edi, esi
+.scan:
+    cmp byte [edi], 0
+    je .usage                   ; no content given
+    cmp byte [edi], ' '
+    je .found
+    inc edi
+    jmp .scan
+.found:
+    mov byte [edi], 0           ; terminate the filename in place
+    inc edi
+.skip:
+    cmp byte [edi], ' '
+    jne .have_content
+    inc edi
+    jmp .skip
+.have_content:
+    ; ESI = filename, EDI = content. Length = input_pos minus the
+    ; content's offset into the input buffer.
+    mov eax, [input_pos]
+    mov ebx, edi
+    sub ebx, input_buffer
+    sub eax, ebx
+    mov ecx, eax
+    call fs_save
+    test eax, eax
+    jnz .fail
     mov esi, file_written_msg
     call print_string
     call newline
     popa
     ret
+.usage:
+    mov esi, write_usage_msg
+    call print_string
+    call newline
+    popa
+    ret
+.fail:
+    mov esi, fs_full_msg
+    call print_string
+    call newline
+    popa
+    ret
 
-; Remove file command (stub)
+; Remove file command
 remove_file:
     pusha
-    mov esi, rm_not_implemented
+    mov ecx, 2
+    call cmd_arg
+    cmp byte [esi], 0
+    je .usage
+    mov edx, esi                ; save the filename
+    call fs_delete
+    test eax, eax
+    jnz .not_found
+    mov esi, file_deleted_msg
+    call print_string
+    call newline
+    popa
+    ret
+.usage:
+    mov esi, rm_usage_msg
+    call print_string
+    call newline
+    popa
+    ret
+.not_found:
+    mov esi, file_notfound_msg
+    call print_string
+    mov esi, edx
     call print_string
     call newline
     popa
@@ -1483,7 +2082,7 @@ make_directory:
 welcome_msg db 'FemboyOS - V0.0.5', 0
 prompt_msg db 'host@femboyOS> ', 0
 unknown_msg db 'Unknown command. Type "help" for available commands.', 0
-help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start 5Desk desktop', 10, '  setupGUI - Configure GUI mode', 10, '  tasks - List Sysmain tasks', 10, '  open <file>.exc - Run a .exc app', 0
+help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  rm [file]', 10, '  nano [file] - Text editor', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start 5Desk desktop', 10, '  setupGUI - Configure GUI mode', 10, '  tasks - List Sysmain tasks', 10, '  open <file>.exc - Run a .exc app', 0
 version_msg db 'FemboyOS version 1.0 - 32-bit operating system', 0
 cmd_help db 'help', 0
 cmd_clear db 'clear', 0
@@ -1535,31 +2134,44 @@ sysinfo_kernel db 'Kernel: FemboyKernel V0.0.5 - 32-bit monolithic kernel', 0
 sysinfo_arch db 'Architecture: x86 (i386)', 0
 sysinfo_cpu db 'CPU: Intel/AMD x86 compatible', 0
 sysinfo_memory db 'Memory: ', 0
-memory_basic db '128MB (estimated)', 0
-sysinfo_uptime db 'Uptime: Just booted!', 0
+mem_mb_suffix db ' MB', 0
+heap_free_msg db 'Kernel heap free: ', 0
+mem_bytes_suffix db ' bytes', 0
 
 ; New command strings
 ls_header db 'Directory listing:', 0
-ls_file1 db '  welcome.txt (35 bytes)', 0
-ls_file2 db '  readme.txt (42 bytes)', 0
+ls_prefix db '  ', 0
+ls_size_open db ' (', 0
+ls_size_close db ' bytes)', 0
 total_files_msg db 'Total: ', 0
 files_found_suffix db ' files', 0
 pwd_msg db '/root', 0
-date_msg db 'Date: 2025-01-22 (simulated)', 0
 date_prefix db 'Date: ', 0
-time_msg db 'Time: 12:00:00 UTC (simulated)', 0
 time_prefix db 'Time: ', 0
-uptime_msg db 'System uptime: 0 days, 0 hours, 0 minutes', 0
+uptime_prefix db 'System uptime: ', 0
+uptime_days db ' days, ', 0
+uptime_hours db ' hours, ', 0
+uptime_minutes db ' minutes, ', 0
+uptime_seconds db ' seconds', 0
 whoami_msg db 'root', 0
 reboot_msg db 'Rebooting system...', 0
 shutdown_msg db 'System halted. Safe to power off.', 0
 
-; Simplified filesystem messages
-file_created_msg db 'File created (simulated).', 0
-file_written_msg db 'File written (simulated).', 0
-cat_demo_msg db 'This is demo file content. Real filesystem coming soon!', 0
-rm_not_implemented db 'rm command not yet implemented.', 0
-mkdir_not_implemented db 'mkdir command not yet implemented.', 0
+; Filesystem messages
+file_created_msg db 'File created.', 0
+file_written_msg db 'File written.', 0
+file_deleted_msg db 'File deleted.', 0
+file_notfound_msg db 'File not found: ', 0
+file_too_big_msg db 'File too large to display.', 0
+fs_full_msg db 'Filesystem full (too many files, name too long, or no space).', 0
+touch_usage_msg db 'Usage: touch <file>', 0
+cat_usage_msg db 'Usage: cat <file>', 0
+rm_usage_msg db 'Usage: rm <file>', 0
+write_usage_msg db 'Usage: write <file> <content>', 0
+mkdir_not_implemented db 'Directories are not supported yet.', 0
+cmd_nano db 'nano', 0
+cmd_nano_prefix db 'nano ', 0
+nano_exc_name db 'nano.exc', 0
 
 ; GUI setup messages
 gui_setup_msg db 'Setting up GUI mode...', 0
@@ -1671,13 +2283,18 @@ task_gui_name db 'gui', 0
 ; Variables
 cursor_x dd 0
 cursor_y dd 0
+text_attr db 0x0F            ; attribute print_char uses (see set_text_attr)
 input_buffer times 256 db 0
 input_pos dd 0
-file_count dd 0
 gui_mode_flag dd 0  ; 0 = CLI mode, 1 = GUI mode
 shift_pressed db 0  ; 0 = not pressed, 1 = pressed
+ctrl_pressed db 0
+alt_pressed db 0
+kbd_e0 db 0                 ; 1 = the last byte was the 0xE0 prefix
 gui_task_id dd -1
 kbd_poll_count dd 0
+cat_buf times 4096 db 0     ; scratch buffer for `cat`
+nano_cmd_buf times 256 db 0 ; "nano.exc <args>" built by the nano command
 
 
 ; Jezgro ne zahteva izvršivi stek.

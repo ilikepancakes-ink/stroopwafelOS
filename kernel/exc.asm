@@ -25,6 +25,15 @@
 ;   +20 yield         () (sysmain_yield)
 ;   +24 ticks         () -> EAX (sysmain tick count)
 ;   +28 exit          () — never returns
+;   +32 set_cursor    (EAX = x, EBX = y)
+;   +36 set_attr      (EAX = attribute byte)
+;   +40 read_keycode  () -> EAX (full key event, see main.asm)
+;   +44 fs_load       (ESI = name, EDI = buffer, ECX = max)
+;                       -> EAX = bytes, -1 missing, -2 too small
+;   +48 fs_save       (ESI = name, EDI = data, ECX = length)
+;                       -> EAX = 0 ok, -1 failure
+;   +52 fs_list       (EDI = buffer, ECX = max) -> EAX = file count
+;   +56 fs_delete     (ESI = name) -> EAX = 0 ok, -1 missing
 
 [BITS 32]
 
@@ -39,13 +48,20 @@ extern print_number
 extern clear_screen
 extern newline
 extern wait_for_key
+extern set_cursor
+extern set_text_attr
+extern wait_for_keycode
+extern fs_load
+extern fs_save
+extern fs_list
+extern fs_delete
 extern sysmain_yield
 extern sysmain_ticks
 extern exc_app_table
 extern exc_app_count
 
 EXC_LOAD_ADDR equ 0x30000
-EXC_STACK_TOP equ 0x40000
+EXC_STACK_TOP equ 0x50000
 EXC_MAGIC equ 0x31435845        ; "EXC1" little-endian
 EXC_HEADER_SIZE equ 32
 
@@ -54,6 +70,8 @@ exc_saved_esp resd 1
 exc_payload_size resd 1
 exc_entry_off resd 1
 exc_filename resd 1
+exc_args_ptr resd 1
+exc_cmd_buf resb 256
 
 section .text
 
@@ -74,6 +92,13 @@ exc_api_table:
     dd sysmain_yield
     dd exc_get_ticks
     dd exc_return
+    dd set_cursor
+    dd set_text_attr
+    dd wait_for_keycode
+    dd fs_load
+    dd fs_save
+    dd fs_list
+    dd fs_delete
 
 section .text
 
@@ -95,10 +120,12 @@ exc_run:
     mov edi, EXC_LOAD_ADDR
     mov ecx, [exc_payload_size]
     rep movsb
-    ; App stack: return address is exc_return.
+    ; App stack: return address is exc_return. EBX = the API table,
+    ; ESI = the argument string ("" if none) — crt0.S stores both.
     mov esp, EXC_STACK_TOP
     push exc_return
     mov ebx, exc_api_table
+    mov esi, [exc_args_ptr]
     mov eax, EXC_LOAD_ADDR
     add eax, [exc_entry_off]
     jmp eax
@@ -119,11 +146,50 @@ exc_return:
     ret
 
 ; --- exc_open --------------------------------------------------------------
-; ESI = filename (the text after "open "). Finds the app by exact name
-; in exc_app_table and runs it; on a miss, lists the available apps.
+; ESI = the text after "open " — "app.exc" or "app.exc args...".
+; Splits the app name from the arguments, finds the app by exact
+; name in exc_app_table and runs it; on a miss, lists the available
+; apps. The argument string is passed to the app in ESI (see
+; exc_run); the app reads it with exc_args().
 exc_open:
     pusha
-    mov [exc_filename], esi
+    ; Copy the command line into exc_cmd_buf (max 255 chars).
+    mov edi, exc_cmd_buf
+    mov ecx, 255
+.copy:
+    lodsb
+    test al, al
+    jz .copied
+    stosb
+    loop .copy
+.copied:
+    mov byte [edi], 0
+    ; Split at the first space: the app name ends there, the rest
+    ; (after skipping extra spaces) is the argument string.
+    mov edi, exc_cmd_buf
+    mov esi, exc_cmd_buf
+.split:
+    cmp byte [esi], 0
+    je .no_args
+    cmp byte [esi], ' '
+    je .found_space
+    inc esi
+    jmp .split
+.found_space:
+    mov byte [esi], 0
+    inc esi
+.skip_spaces:
+    cmp byte [esi], ' '
+    jne .have_args
+    inc esi
+    jmp .skip_spaces
+.have_args:
+    mov [exc_args_ptr], esi
+    jmp .search_setup
+.no_args:
+    mov dword [exc_args_ptr], exc_empty_args
+.search_setup:
+    mov [exc_filename], edi
     mov ecx, [exc_app_count]
     mov edi, exc_app_table
 .search:
@@ -191,6 +257,7 @@ exc_bad_msg db 'Bad .exc file (bad magic).', 0
 exc_notfound_msg db 'File not found: ', 0
 exc_available_msg db 'Available .exc apps:', 0
 exc_list_prefix db '  ', 0
+exc_empty_args db 0
 
 ; The kernel object does not require an executable stack.
 section .note.GNU-stack noalloc noexec nowrite progbits

@@ -1,22 +1,45 @@
 ; Sysmain — planer zadataka za StroopwafelOS
 ; Sysmain — the StroopwafelOS task scheduler.
 ;
-; What it is: a cooperative, priority-aware round-robin scheduler for the
-; 32-bit kernel. Each task is a Task Control Block (TCB) plus its own
-; stack in .bss. There are no processes and no memory protection — a
-; "task" here is a stack plus a saved register set, not an address space.
+; What it is: a preemptive, priority-aware round-robin scheduler
+; for the 32-bit kernel. Each task is a Task Control Block (TCB)
+; plus its own stack in .bss. There are no processes and no memory
+; protection — a "task" here is a stack plus a saved register set,
+; not an address space.
 ;
-; What it is not: preemptive multitasking. There is no IDT/PIT driver in
-; this kernel, so nothing forcibly takes the CPU away from a task. A task
-; runs until it yields, sleeps, or exits. The scheduler is built so a
-; timer tick can become preemptive later: sysmain_tick() is the one
-; place a PIT interrupt handler would call, and sleep already uses it.
+; Preemption comes from the PIT (kernel/interrupts.asm): IRQ0 fires
+; at 100 Hz, and its handler calls sysmain_switch, which takes the
+; CPU away from a task that never yields. A voluntary yield is a
+; software interrupt — sysmain_yield() is just `int 0x80`, and the
+; CPU builds the interrupt frame for it. Both paths resume the same
+; way: popa, then iret. Every task stack therefore holds an
+; interrupt frame (EIP, CS, EFLAGS) below the pusha registers, and
+; the first run of a task is an iret into its entry point (with
+; sysmain_exit as the return address, so a returned entry exits).
 ;
-; How a switch works: sysmain_yield() does pusha, stores ESP in the
-; current TCB, picks the next ready task, loads its ESP, does popa and
-; ret. The return address on the new stack is where that task last
-; yielded (or its entry point, for a first run — see sysmain_spawn).
-; POPA skips the saved ESP slot, so the switched ESP survives popa.
+; sysmain_ticks is the PIT tick count (100 Hz wall time), incremented
+; by the IRQ0 handler — not a switch count. Sleep is in real time:
+; sleep(100) is one second.
+;
+; Critical sections: a task can defer preemption by setting its
+; TCB's crit flag (sysmain_enter_crit / sysmain_leave_crit). The
+; timer handler checks the current task's flag and skips the switch
+; while it is set. The flag is per-task and travels with it, so a
+; task that yields inside a critical section is still protected
+; when it resumes. The filesystem uses this around its table and
+; heap updates. Never sleep, wait for a key, or yield for a long
+; time inside a critical section — the flag only defers the timer,
+; it does not block the task itself.
+;
+; How a switch works: sysmain_switch (called from an interrupt
+; handler, after pusha, with EAX = mode) saves the pusha-register
+; pointer into the current TCB, picks the next ready task, loads
+; its ESP, does popa and iret. POPA skips the saved ESP slot, so
+; the switched ESP survives popa. The handler called the switch,
+; so the pusha registers sit at ESP+4 (past its return address).
+; A switch that happens never returns to the handler; a switch
+; that does not happen (crit set, or nothing else ready) returns
+; and the handler pops and irets into the interrupted task.
 ;
 ; Tasks Sysmain runs:
 ;   idle    prio 0 — always ready, yields forever (the scheduler never
@@ -38,6 +61,9 @@
 global sysmain_init
 global sysmain_spawn
 global sysmain_yield
+global sysmain_switch
+global sysmain_enter_crit
+global sysmain_leave_crit
 global sysmain_sleep
 global sysmain_exit
 global sysmain_run
@@ -63,7 +89,7 @@ SYSMAIN_MAX_TASKS equ 8
 SYSMAIN_STACK_POOL equ 8 * 4096     ; 4 KiB per task, plus the GUI's 8 KiB
 SYSMAIN_GUI_STACK equ 8192
 
-; TCB layout (32 bytes)
+; TCB layout (36 bytes)
 TCB_ESP equ 0
 TCB_ENTRY equ 4
 TCB_STATE equ 8
@@ -72,6 +98,8 @@ TCB_WAKE equ 16
 TCB_NAME equ 20
 TCB_STACK equ 24
 TCB_STACK_SIZE equ 28
+TCB_CRIT equ 32                  ; 1 = preemption deferred for this task
+TCB_SIZE equ 36
 
 ; Task states
 TASK_FREE equ 0
@@ -89,7 +117,7 @@ sysmain_state_result resd 1
 sysmain_caller_esp resd 1
 monitor_cycles resd 1
 net_cycles resd 1
-task_table resb SYSMAIN_MAX_TASKS * 32
+task_table resb SYSMAIN_MAX_TASKS * TCB_SIZE
 task_stack_pool resb SYSMAIN_STACK_POOL
 task_stack_next resd 1
 gui_stack resb SYSMAIN_GUI_STACK
@@ -101,7 +129,7 @@ section .text
 sysmain_init:
     pusha
     mov edi, task_table
-    mov ecx, SYSMAIN_MAX_TASKS * 32
+    mov ecx, SYSMAIN_MAX_TASKS * TCB_SIZE
     xor eax, eax
     rep stosb
     mov dword [sysmain_ticks], 0
@@ -127,7 +155,7 @@ sysmain_spawn:
     cmp edx, SYSMAIN_MAX_TASKS
     jge .find_free
     mov eax, edx
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_DEAD
     jne .next_dead
@@ -143,7 +171,7 @@ sysmain_spawn:
     cmp edx, SYSMAIN_MAX_TASKS
     jge .no_slot
     mov eax, edx
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_FREE
     je .found
@@ -156,13 +184,15 @@ sysmain_spawn:
     ret
 .found:
     ; EAX = TCB pointer, EDX = slot index, EBX = stack size, ESI = name,
-    ; EDI = entry, ECX = priority. Fill the TCB.
+    ; EDI = entry, ECX = priority. Fill the TCB. STATE is set last,
+    ; after the stack is built — the timer handler can pick a READY
+    ; task at any moment, and it must never see one with no stack.
     mov dword [eax + TCB_ENTRY], edi
-    mov dword [eax + TCB_STATE], TASK_READY
     mov dword [eax + TCB_PRIO], ecx
     mov dword [eax + TCB_WAKE], 0
     mov dword [eax + TCB_NAME], esi
     mov dword [eax + TCB_STACK_SIZE], ebx
+    mov dword [eax + TCB_CRIT], 0
     ; Stack: reuse the slot's old stack when it has one, else bump-allocate.
     cmp dword [eax + TCB_STACK], 0
     jne .stack_ready
@@ -171,12 +201,18 @@ sysmain_spawn:
     add esi, ebx
     mov [task_stack_next], esi
 .stack_ready:
-    ; Build the initial stack frame (see the header comment):
-    ; top -> EDI, ESI, EBP, ESP, EBX, EDX, ECX, EAX, entry, sysmain_exit.
+    ; Build the initial stack frame. From the top (lowest address):
+    ; the pusha registers, then the interrupt frame (EIP, CS,
+    ; EFLAGS), then sysmain_exit as the entry point's return address.
+    ; The first switch does popa + iret into the entry, and when the
+    ; entry returns it lands in sysmain_exit. EFLAGS is 0x202 (IF
+    ; set), so interrupts turn on as the first task starts.
     mov esp, [eax + TCB_STACK]
     add esp, ebx                    ; ESP = stack top
     push sysmain_exit               ; return address for the entry point
-    push edi                        ; EIP for the first switch (popa + ret)
+    push dword 0x202                ; EFLAGS (interrupts enabled)
+    push dword 0x08                 ; CS
+    push edi                        ; EIP (entry point)
     push 0                          ; EAX
     push 0                          ; ECX
     push 0                          ; EDX
@@ -186,6 +222,7 @@ sysmain_spawn:
     push 0                          ; ESI
     push 0                          ; EDI
     mov [eax + TCB_ESP], esp
+    mov dword [eax + TCB_STATE], TASK_READY
     mov [sysmain_spawn_result], edx
     mov esp, [sysmain_caller_esp]   ; back to the caller's stack
     popa
@@ -215,7 +252,7 @@ sysmain_pick_next:
     cmp edx, SYSMAIN_MAX_TASKS
     jge .wake_done
     mov eax, edx
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_SLEEPING
     jne .wake_next
@@ -246,7 +283,7 @@ sysmain_pick_next:
     cmp eax, [sysmain_current]
     je .scan_advance_id             ; skip the task that just yielded
     push eax
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_READY
     jne .scan_next
@@ -277,7 +314,7 @@ sysmain_pick_next:
     mov eax, [sysmain_current]
     cmp eax, 0
     jl .have_pick
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_READY
     jne .have_pick
@@ -294,33 +331,112 @@ sysmain_pick_next:
 
 ; --- sysmain_yield -----------------------------------------------------------
 ; Give the CPU to the next ready task. Preserves all registers.
-; Only a RUNNING task goes back to READY; a task that set itself
-; SLEEPING or DEAD before yielding stays that way.
+; This is a software interrupt: `int 0x80` makes the CPU push the
+; interrupt frame (EIP = the instruction after the int), the yield
+; handler does pusha and calls sysmain_switch, and the task resumes
+; at the ret below when it is picked again. Only a RUNNING task
+; goes back to READY; a task that set itself SLEEPING or DEAD
+; before yielding stays that way (that is handled in the switch).
 sysmain_yield:
-    pusha
-    inc dword [sysmain_ticks]
+    int 0x80
+    ret
+
+; --- sysmain_switch --------------------------------------------------------
+; Switch to the next ready task. Called from an interrupt handler
+; (the timer IRQ0, mode 1, or the yield interrupt 0x80, mode 0)
+; after pusha, with EAX = mode. The stack on entry is
+; [return address][pusha registers][interrupt frame], so the
+; task's ESP is ESP+4. Clobbers registers freely — the task's
+; registers live in the pusha frame on its stack, and the resume
+; restores them with popa. Runs with interrupts disabled (both
+; callers are interrupt gates), so it cannot be re-entered.
+;
+; If it switches, it never returns: it loads the next task's ESP
+; and does popa + iret into it. If it does not switch (preempt
+; mode with the current task in a critical section, or nothing
+; else ready), it returns and the handler pops and irets into the
+; interrupted task.
+sysmain_switch:
+    lea ebx, [esp + 4]          ; EBX = the task's ESP (pusha regs)
+    cmp eax, 1
+    jne .save
+    ; Preempt mode: defer the switch while the current task holds
+    ; a critical section.
+    mov eax, [sysmain_current]
+    cmp eax, 0
+    jl .save
+    imul eax, TCB_SIZE
+    add eax, task_table
+    cmp dword [eax + TCB_CRIT], 0
+    jne .ret
+.save:
     mov eax, [sysmain_current]
     cmp eax, 0
     jl .pick
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_RUNNING
     jne .save_esp
     mov dword [eax + TCB_STATE], TASK_READY
 .save_esp:
-    mov [eax + TCB_ESP], esp
+    mov [eax + TCB_ESP], ebx
 .pick:
     call sysmain_pick_next
     cmp eax, -1
-    je .no_task                     ; idle is always ready; unreachable
+    je .no_pick
     mov [sysmain_current], eax
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov dword [eax + TCB_STATE], TASK_RUNNING
     mov esp, [eax + TCB_ESP]
     popa
+    iret
+.no_pick:
+    ; Nothing else is ready (unreachable — idle is always ready).
+    ; Put the current task back to RUNNING and return to the
+    ; handler, which pops and irets into it.
+    mov eax, [sysmain_current]
+    cmp eax, 0
+    jl .ret
+    imul eax, TCB_SIZE
+    add eax, task_table
+    mov dword [eax + TCB_STATE], TASK_RUNNING
+.ret:
     ret
-.no_task:
+
+; --- sysmain_enter_crit / sysmain_leave_crit -------------------------------
+; Defer / allow preemption for the current task. Sets the TCB's
+; crit flag, which the timer handler checks before switching.
+; A no-op when the scheduler has not started yet (no RUNNING
+; task) — fs_init runs before sysmain_init and calls the FS, which
+; uses these. Preserves all registers.
+sysmain_enter_crit:
+    pusha
+    mov eax, [sysmain_current]
+    cmp eax, 0
+    jl .done
+    cmp eax, SYSMAIN_MAX_TASKS
+    jge .done
+    imul eax, TCB_SIZE
+    add eax, task_table
+    cmp dword [eax + TCB_STATE], TASK_RUNNING
+    jne .done
+    mov dword [eax + TCB_CRIT], 1
+.done:
+    popa
+    ret
+
+sysmain_leave_crit:
+    pusha
+    mov eax, [sysmain_current]
+    cmp eax, 0
+    jl .done
+    cmp eax, SYSMAIN_MAX_TASKS
+    jge .done
+    imul eax, TCB_SIZE
+    add eax, task_table
+    mov dword [eax + TCB_CRIT], 0
+.done:
     popa
     ret
 
@@ -333,7 +449,7 @@ sysmain_sleep:
     mov eax, [sysmain_current]
     cmp eax, 0
     jl .done
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov dword [eax + TCB_STATE], TASK_SLEEPING
     mov [eax + TCB_WAKE], ebx
@@ -350,7 +466,7 @@ sysmain_exit:
     mov eax, [sysmain_current]
     cmp eax, 0
     jl .hang
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov dword [eax + TCB_STATE], TASK_DEAD
     call sysmain_yield
@@ -359,18 +475,20 @@ sysmain_exit:
 
 ; --- sysmain_run -------------------------------------------------------------
 ; Start scheduling. The boot context is abandoned: switch straight into
-; the first picked task. Never returns.
+; the first picked task. Never returns. The first task's interrupt
+; frame carries EFLAGS with IF set, so interrupts turn on atomically
+; as the first task starts (see kernel/interrupts.asm).
 sysmain_run:
     call sysmain_pick_next
     cmp eax, -1
     je .hang
     mov [sysmain_current], eax
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov dword [eax + TCB_STATE], TASK_RUNNING
     mov esp, [eax + TCB_ESP]
     popa
-    ret
+    iret
 .hang:
     jmp .hang
 
@@ -381,7 +499,7 @@ sysmain_task_state:
     jl .bad
     cmp eax, SYSMAIN_MAX_TASKS
     jge .bad
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov eax, [eax + TCB_STATE]
     ret
@@ -424,7 +542,7 @@ sysmain_list:
     cmp ebx, SYSMAIN_MAX_TASKS
     jge .list_done
     mov eax, ebx
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     cmp dword [eax + TCB_STATE], TASK_FREE
     je .list_next
@@ -471,7 +589,7 @@ sysmain_list:
     call print_string
     ; Priority: reload the TCB (EAX was clobbered by the state check).
     mov eax, ebx
-    imul eax, 32
+    imul eax, TCB_SIZE
     add eax, task_table
     mov eax, [eax + TCB_PRIO]
     call print_number

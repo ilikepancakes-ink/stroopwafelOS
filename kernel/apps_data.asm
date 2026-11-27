@@ -8,8 +8,8 @@
 ; Makefile and one entry here.
 ;
 ; Note the kernel size: the apps live inside kernel.bin, so they count
-; toward the 96-sector (48 KiB) boot load. Two small example apps are
-; about 3.5 KiB together.
+; toward the 128-sector (64 KiB) boot load. The three small example
+; apps are about 5 KiB together; nano is the big one (~10 KiB).
 
 [BITS 32]
 
@@ -27,8 +27,11 @@ exc_app_table:
     db 'minimal.exc', 0
     dd minimal_exc
     dd minimal_exc_end - minimal_exc
+    db 'nano.exc', 0, 0, 0, 0
+    dd nano_exc
+    dd nano_exc_end - nano_exc
 
-exc_app_count dd 3
+exc_app_count dd 4
 
 hello_exc:
     incbin "apps/hello.exc"
@@ -41,6 +44,10 @@ counter_exc_end:
 minimal_exc:
     incbin "apps/minimal.exc"
 minimal_exc_end:
+
+nano_exc:
+    incbin "apps/nano.exc"
+nano_exc_end:
 
 ; The kernel object does not require an executable stack.
 section .note.GNU-stack noalloc noexec nowrite progbits

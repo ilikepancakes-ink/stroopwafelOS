@@ -3,7 +3,7 @@
 // What this provides, and what it deliberately does not:
 //   - Global constructors: __exc_init() walks .init_array (crt0.S
 //     calls it before main). Static objects are constructed.
-//   - Heap: operator new / new[] allocate from a 16 KiB bump arena.
+//   - Heap: operator new / new[] allocate from a 32 KiB bump arena.
 //     operator delete / delete[] are no-ops — memory is never freed,
 //     and the arena is reset when the app exits (the loader copies a
 //     fresh payload each run, so a second run starts clean).
@@ -19,9 +19,13 @@
 
 extern "C" {
 
-// --- heap: a 16 KiB bump arena -------------------------------------------
+// --- heap: a 32 KiB bump arena -------------------------------------------
 // The arena lives in the app's own .bss, so every run starts empty.
-static unsigned char exc_heap[16384];
+// 32 KiB (up from 16) because apps with real buffers (an editor
+// holds a 32 KiB text buffer of its own) still need room for small
+// allocations. The app stack sits at 0x50000 and the payload at
+// 0x30000, so a 32 KiB heap plus the app's own .bss fits.
+static unsigned char exc_heap[32768];
 static unsigned int exc_heap_used = 0;
 
 void* operator new(unsigned int size) throw() {

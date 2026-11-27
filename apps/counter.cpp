@@ -2,7 +2,8 @@
 //
 // Prints the Sysmain tick count five times, yielding between prints so
 // the monitor, net and CLI tasks run while it waits. A tick is one
-// scheduler switch, not wall time, so the numbers climb fast.
+// PIT interrupt (100 Hz wall time), so the numbers climb by about
+// 100 per second.
 // Build with: tools/excc apps/counter.cpp
 // Run with:   open counter.exc
 
@@ -14,7 +15,7 @@ int main() {
         exc::print_num(exc::ticks());
         exc::println("");
         unsigned int start = exc::ticks();
-        while (exc::ticks() - start < 20000) exc::yield();
+        while (exc::ticks() - start < 100) exc::yield();
     }
     exc::println("Done. Returning to the shell.");
     return 0;

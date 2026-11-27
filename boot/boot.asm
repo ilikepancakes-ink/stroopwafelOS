@@ -25,7 +25,11 @@ start:
     ; Load kernel from disk in two BIOS reads. One read may not cross
     ; a 64 KiB DMA boundary, and 0x8000 + 64 sectors ends exactly on
     ; 0x10000, so the first read stops there and the second starts on
-    ; the boundary. Total capacity is 96 sectors (48 KiB).
+    ; the boundary. Total capacity is 128 sectors (64 KiB): the
+    ; kernel grew past 48 KiB once the .exc apps (nano especially)
+    ; were embedded, so the second chunk is 64 sectors now. The
+    ; load region (0x8000-0x17FFF) stays below 0x30000, where the
+    ; .exc apps load.
     mov si, loading_msg
     call print_string
 
@@ -39,15 +43,15 @@ start:
     int 0x13
     jc disk_error
 
-    ; Second chunk: file offsets 0x8000-0xBFFF to 0x10000. The kernel
-    ; file starts at disk LBA 1, so file offset 0x8000 is disk LBA 65
-    ; (sector 66), not LBA 64: LBA 65 = cylinder 1, head 1, sector 12
-    ; (18 sectors/track). Getting this wrong loads the chunk one
-    ; sector early and the API table at 0x10b50 reads garbage.
+    ; Second chunk: file offsets 0x8000-0xFFFF to 0x10000 (64 sectors).
+    ; The kernel file starts at disk LBA 1, so file offset 0x8000 is
+    ; disk LBA 65 (sector 66), not LBA 64: LBA 65 = cylinder 1, head 1,
+    ; sector 12 (18 sectors/track). Getting this wrong loads the chunk
+    ; one sector early and the API table at 0x10b50 reads garbage.
     mov ax, 0x1000
     mov es, ax
     mov ah, 0x02
-    mov al, 32          ; Read 32 more sectors (16 KiB)
+    mov al, 64          ; Read 64 more sectors (32 KiB)
     mov ch, 1           ; Cylinder
     mov cl, 12          ; Starting sector (sector 66 = disk LBA 65)
     mov dh, 1           ; Head

@@ -1,7 +1,7 @@
 /* StroopwafelOS kernel linker script
  * Sections are 16-byte aligned, not page aligned: the flat binary
- * must stay under 48 KiB (96 sectors). The bootloader loads it in two
- * BIOS reads — 64 sectors to 0x8000, then 32 sectors to 0x10000 —
+ * must stay under 64 KiB (128 sectors). The bootloader loads it in two
+ * BIOS reads — 64 sectors to 0x8000, then 64 sectors to 0x10000 —
  * because one read may not cross the 64 KiB DMA boundary
  * (see boot/boot.asm).
  * Jezgro mora biti smešteno na adresu na kojoj ga bootloader učitava.
