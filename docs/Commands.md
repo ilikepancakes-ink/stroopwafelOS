@@ -25,11 +25,12 @@ Once booted, the kernel's command loop in `kernel/main.asm` recognizes these com
 - `write` - Print a demo "file written" message
 - `rm` - Not implemented (prints a message)
 - `mkdir` - Not implemented (prints a message)
-- `GUI` - Start the graphical interface
+- `GUI` - Start the 5Desk desktop (runs as a Sysmain task)
 - `setupGUI` - Configure GUI mode
-- `network` - Tries network management, but always reports an unknown subcommand, because the dispatch never passes it an argument
+- `tasks` - List Sysmain tasks, with states, priorities, ticks and monitor/net cycle counters
+- `network [status|dhcp|devices]` - Network management. The dispatch prefix-matches `network ` (8 chars) before the exact check, so the subcommand reaches the parser in `kernel/network.asm`; bare `network` still reports an unknown subcommand.
 
-The `help` text in the kernel lists `echo [text]`, `touch [file]`, `cat [file]`, `write [file] [content]` and `network [status|dhcp|devices]`, but the dispatch matches the whole line exactly, so those commands only work as bare words and their arguments are never passed. `network`'s own parser (`kernel/network.asm`) would accept `status`, `dhcp` and `devices`, but it is unreachable with an argument — bare `network` always falls through to "Unknown network subcommand."
+The `help` text in the kernel lists `echo [text]`, `touch [file]`, `cat [file]`, `write [file] [content]` and `network [status|dhcp|devices]`, but the dispatch matches the whole line exactly, so those commands only work as bare words and their arguments are never passed — with one exception: `network` is prefix-matched on `network ` (8 chars) before the exact check, so `network status`, `network dhcp` and `network devices` reach the parser in `kernel/network.asm`.
 
 Not available at the prompt: `disks`, `smart`, `ramtest`, `cpuinfo`, `thermal`, `pci`, `meminfo`. Those live in `kernel/cli.asm`, `kernel/pci.asm` and the other kernel modules, which have build rules in the Makefile but are not in `ALL_OBJECTS` and are therefore not linked into the kernel.
 
@@ -37,9 +38,9 @@ Not available at the prompt: `disks`, `smart`, `ramtest`, `cpuinfo`, `thermal`, 
 
 Nakon uspešnog pokretanja, StroopwafelOS jezgro prihvata tekstualne komande iz `kernel/main.asm`. Poređenje je tačno i osetljivo na velika i mala slova, a nijedna komanda ne prihvata argument — cela uneta linija mora tačno da se poklopi.
 
-Dostupne komande su: `help`, `clear`, `version`, `listdisk`, `sysinfo`, `ls`/`dir`, `pwd`, `date`, `time`, `uptime`, `whoami`, `echo`, `reboot`, `shutdown`, `touch`, `cat`, `write`, `rm`, `mkdir`, `GUI`, `setupGUI` i `network`.
+Dostupne komande su: `help`, `clear`, `version`, `listdisk`, `sysinfo`, `ls`/`dir`, `pwd`, `date`, `time`, `uptime`, `whoami`, `echo`, `reboot`, `shutdown`, `touch`, `cat`, `write`, `rm`, `mkdir`, `GUI`, `setupGUI`, `tasks` i `network`. Komanda `tasks` prikazuje tabelu Sysmain zadataka (stanje, prioritet, tikovi, brojači ciklusa).
 
-Komande `touch`, `cat` i `write` samo ispisuju unapred pripremljene poruke, a `rm` i `mkdir` javljaju da nisu implementirane. Tekst komande `help` u jezgru navodi argumente poput `echo [tekst]` i `network [status|dhcp|devices]`, ali ih petlja za komande ne prihvata jer upoređuje celu unetu liniju. Samo `network` bez argumenta uvek javlja nepoznatu potkomandu, iako bi njegov parser u `kernel/network.asm` prihvatio `status`, `dhcp` i `devices` da mu argument ikada stigne.
+Komande `touch`, `cat` i `write` samo ispisuju unapred pripremljene poruke, a `rm` i `mkdir` javljaju da nisu implementirane. Tekst komande `help` u jezgru navodi argumente poput `echo [tekst]` i `network [status|dhcp|devices]`, ali ih petlja za komande ne prihvata jer upoređuje celu unetu liniju — uz jedan izuzetak: `network` se prvo proverava prefiksom `network ` (8 karaktera), pa `network status`, `network dhcp` i `network devices` stižu do parsera u `kernel/network.asm`. Samo `network` bez argumenta i dalje javlja nepoznatu potkomandu.
 
 Komande `disks`, `smart`, `ramtest`, `cpuinfo`, `thermal`, `pci` i `meminfo` nisu dostupne na komandnoj liniji. Nalaze se u modulima `kernel/cli.asm`, `kernel/pci.asm` i sličnim fajlovima, koji se ne povezuju u jezgro jer nisu u `ALL_OBJECTS` u Makefile-u.
 

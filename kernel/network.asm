@@ -54,9 +54,19 @@ endstruc
 
 ; Global network variables
 network_initialized db 0
-network_devices times 4 db 0  ; Support up to 4 network devices
-packet_buffers times 16 db 0 ; 16 packet buffers
-arp_cache times 256 db 0     ; ARP cache (IP -> MAC mapping)
+
+; These buffers are cleared at runtime by network_init, so they live in
+; .bss. They must NOT be tiny `times N db 0` allocations in .text: the
+; packet buffers are 16 * 1518 bytes, and arp_cache_init writes 256
+; bytes, so the old allocations were overwritten by their own init
+; code, corrupting the kernel code that followed them. That was
+; survivable by luck in the old, smaller layout and fatal once 5Desk
+; grew the kernel (boot crashed before the welcome message, EIP=8).
+section .bss
+network_devices resb 4 * net_device_size
+packet_buffers resb 16 * packet_buffer_size
+arp_cache resb 256
+section .text
 
 ; Initialize network stack
 network_init:
@@ -65,6 +75,12 @@ network_init:
     ; Check if already initialized
     cmp byte [network_initialized], 1
     je .already_init
+
+    ; Clear the device table (.bss is never zeroed by the kernel)
+    mov edi, network_devices
+    mov ecx, 4 * net_device_size
+    xor eax, eax
+    rep stosb
 
     ; Initialize network devices
     call detect_network_devices
@@ -220,9 +236,9 @@ packet_buffer_init:
 arp_cache_init:
     pusha
 
-    ; Clear ARP cache
+    ; Clear ARP cache (256 bytes = 64 dwords)
     mov edi, arp_cache
-    mov ecx, 256
+    mov ecx, 64
     xor eax, eax
     rep stosd
 

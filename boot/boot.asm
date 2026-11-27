@@ -27,7 +27,7 @@ start:
     call print_string
 
     mov ah, 0x02        ; Read sectors
-    mov al, 32          ; Read 32 sectors (16 KiB) for the ELF-less flat kernel image.
+    mov al, 64          ; Read 64 sectors (32 KiB) for the ELF-less flat kernel image.
     mov ch, 0           ; Cylinder
     mov cl, 2           ; Starting sector (sector 1 is boot sector)
     mov dh, 0           ; Head

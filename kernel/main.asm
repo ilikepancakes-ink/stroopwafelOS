@@ -4,9 +4,22 @@
 ; Obezbeđuje inicijalizaciju, VGA tekstualni prikaz i komandnu petlju.
 ; It provides initialization, VGA text output, and the command loop.
 global _start
-extern compositor_init
+extern fivedesk_run
 extern network_init
 extern network_command
+extern sysmain_init
+extern sysmain_spawn
+extern sysmain_yield
+extern sysmain_run
+extern sysmain_task_state
+extern sysmain_exit
+extern sysmain_list
+extern sysmain_idle_task
+extern sysmain_net_task
+extern sysmain_monitor_task
+extern task_idle_name
+extern task_monitor_name
+extern task_net_name
 
 ; Global symbols for network module
 global input_buffer
@@ -26,29 +39,50 @@ VGA_COLOR equ 0x0F  ; White on black
 MAX_FILES equ 4
 
 _start:
-    ; Kernel entry point
-
-    ; Clear screen
+    ; Kernel entry point. Sysmain owns the CPU from here: the shell,
+    ; the network and monitor tasks and the idle task are all tasks,
+    ; and sysmain_run never returns (see kernel/sysmain.asm).
     call clear_screen
 
     ; Initialize simple filesystem
     mov dword [file_count], 2  ; Start with 2 default files
 
-    ; Initialize network stack
-    call network_init
+    ; Initialize the scheduler and spawn the built-in tasks.
+    call sysmain_init
+    mov esi, task_idle_name
+    mov edi, sysmain_idle_task
+    mov ecx, 0                  ; priority 0
+    mov edx, 4096
+    call sysmain_spawn
+    mov esi, task_monitor_name
+    mov edi, sysmain_monitor_task
+    mov ecx, 2
+    mov edx, 4096
+    call sysmain_spawn
+    mov esi, task_net_name
+    mov edi, sysmain_net_task
+    mov ecx, 3
+    mov edx, 4096
+    call sysmain_spawn
+    mov esi, task_cli_name
+    mov edi, cli_task_entry
+    mov ecx, 5
+    mov edx, 4096
+    call sysmain_spawn
 
-    ; Print welcome message
+    ; Start scheduling (never returns)
+    call sysmain_run
+    jmp $                       ; unreachable safety net
+
+; The CLI as a Sysmain task: print the banner, then the command loop.
+cli_task_entry:
     mov esi, welcome_msg
     call print_string
     call newline
     call newline
-
-    ; Debug: print that we reached command loop
     mov esi, debug_msg
     call print_string
     call newline
-
-    ; Start command loop
     jmp command_loop
 
 debug_msg db 'Reached command loop initialization', 0
@@ -237,7 +271,18 @@ wait_for_key:
     ; Check keyboard status
     in al, 0x64
     test al, 1
-    jz .wait
+    jz .no_key
+    jmp .have_key
+.no_key:
+    ; No key yet: yield every 2048 polls so the monitor, net and
+    ; idle tasks get CPU while the CLI waits for input.
+    inc dword [kbd_poll_count]
+    cmp dword [kbd_poll_count], 2048
+    jl .wait
+    mov dword [kbd_poll_count], 0
+    call sysmain_yield
+    jmp .wait
+.have_key:
 
     ; Read scancode
     in al, 0x60
@@ -754,12 +799,34 @@ process_command:
     test eax, eax
     jz .gui_cmd
 
+    ; Check for "network <subcommand>" first: the dispatch uses exact
+    ; strcmp, so "network status" would never match "network" alone.
+    ; A prefix match lets the subcommand reach network_command.
+    mov esi, input_buffer
+    mov edi, cmd_network_prefix
+    mov ecx, 8
+.network_prefix_loop:
+    mov al, [esi]
+    cmp al, [edi]
+    jne .check_network_exact
+    inc esi
+    inc edi
+    loop .network_prefix_loop
+    jmp .network_cmd
+.check_network_exact:
     ; Check for "network" command
     mov esi, input_buffer
     mov edi, cmd_network
     call strcmp
     test eax, eax
     jz .network_cmd
+
+    ; Check for "tasks" command
+    mov esi, input_buffer
+    mov edi, cmd_tasks
+    call strcmp
+    test eax, eax
+    jz .tasks_cmd
 
     ; Unknown command
     mov esi, unknown_msg
@@ -857,6 +924,10 @@ process_command:
 
 .network_cmd:
     call network_command
+    jmp .done
+
+.tasks_cmd:
+    call sysmain_list
     jmp .done
 
 .done:
@@ -1389,7 +1460,7 @@ make_directory:
 welcome_msg db 'FemboyOS - V0.0.5', 0
 prompt_msg db 'host@femboyOS> ', 0
 unknown_msg db 'Unknown command. Type "help" for available commands.', 0
-help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start graphical interface', 10, '  setupGUI - Configure GUI mode', 0
+help_msg db 'Available commands:', 10, '  help, clear, version, sysinfo, listdisk', 10, '  ls/dir, pwd, date, time, uptime, whoami', 10, '  echo [text], reboot, shutdown', 10, '  touch [file], cat [file], write [file] [content]', 10, '  network [status|dhcp|devices] - Network management', 10, '  GUI - Start 5Desk desktop', 10, '  setupGUI - Configure GUI mode', 10, '  tasks - List Sysmain tasks', 0
 version_msg db 'FemboyOS version 1.0 - 32-bit operating system', 0
 cmd_help db 'help', 0
 cmd_clear db 'clear', 0
@@ -1413,7 +1484,9 @@ cmd_mkdir db 'mkdir', 0
 cmd_write db 'write', 0
 cmd_setupgui db 'setupGUI', 0
 cmd_gui db 'GUI', 0
+cmd_tasks db 'tasks', 0
 cmd_network db 'network', 0
+cmd_network_prefix db 'network ', 0
 
 ; Disk listing strings
 listdisk_header db 'Available Storage Devices:', 0
@@ -1467,13 +1540,9 @@ mkdir_not_implemented db 'mkdir command not yet implemented.', 0
 ; GUI setup messages
 gui_setup_msg db 'Setting up GUI mode...', 0
 gui_setup_complete db 'GUI mode configured. Starting GUI...', 0
-gui_reboot_msg db 'Starting FemboyOS Desktop Environment...', 0
-gui_starting_msg db 'Loading FemboyOS Desktop Environment...', 0
+gui_reboot_msg db 'Starting 5Desk desktop environment...', 0
+gui_starting_msg db 'Loading 5Desk desktop environment...', 0
 gui_exit_message db 'Exited GUI mode. Welcome back to CLI!', 0
-simple_gui_title db '=== FemboyOS Desktop Environment ===', 0
-simple_gui_msg1 db 'Welcome to the FemboyOS GUI!', 0
-simple_gui_msg2 db 'This is a simple text-based desktop.', 0
-simple_gui_exit db 'Returning to CLI in 3 seconds...', 0
 
 ; Setup GUI mode function
 setup_gui_mode:
@@ -1498,14 +1567,23 @@ setup_gui_mode:
     call newline
     call newline
 
-    ; Wait a moment
-    mov ecx, 50000000
-.wait_loop:
-    dec ecx
-    jnz .wait_loop
-
-    ; Initialize C compositor
-    ; call compositor_init
+    ; Spawn 5Desk as its own task and wait for it to exit. The CLI
+    ; task yields while it waits, so the monitor and net tasks keep
+    ; running behind the desktop.
+    mov esi, task_gui_name
+    mov edi, gui_task_entry
+    mov ecx, 6                  ; priority 6, above the CLI
+    mov edx, 8192
+    call sysmain_spawn
+    mov [gui_task_id], eax
+.wait_gui:
+    mov eax, [gui_task_id]
+    call sysmain_task_state
+    cmp eax, 4                  ; TASK_DEAD
+    je .gui_done
+    call sysmain_yield
+    jmp .wait_gui
+.gui_done:
 
     ; After GUI exits, clear screen and return to CLI
     call clear_screen
@@ -1525,22 +1603,23 @@ start_gui_mode:
     call print_string
     call newline
 
-    ; Simple test: print before C call
-    mov esi, before_c_msg
-    call print_string
-    call newline
-
-    ; Initialize C compositor
-    call compositor_init
-
-    ; Simple demo: call render a few times
-    ; call compositor_render
-
-    ; Simple delay (shorter for testing)
-    mov ecx, 20000000
-.wait_loop:
-    dec ecx
-    jnz .wait_loop
+    ; Spawn 5Desk as its own task and wait for it to exit (see
+    ; setup_gui_mode above for why the CLI task waits instead of
+    ; calling the desktop directly).
+    mov esi, task_gui_name
+    mov edi, gui_task_entry
+    mov ecx, 6
+    mov edx, 8192
+    call sysmain_spawn
+    mov [gui_task_id], eax
+.wait_gui:
+    mov eax, [gui_task_id]
+    call sysmain_task_state
+    cmp eax, 4                  ; TASK_DEAD
+    je .gui_done
+    call sysmain_yield
+    jmp .wait_gui
+.gui_done:
 
     ; Return to CLI
     call clear_screen
@@ -1551,9 +1630,19 @@ start_gui_mode:
     popa
     ret
 
-before_c_msg db 'Before C call...', 0
 
 
+
+; 5Desk as a Sysmain task: run the desktop, then exit the task.
+; fivedesk_run returns on Esc; sysmain_exit never returns.
+gui_task_entry:
+    call fivedesk_run
+    call sysmain_exit
+
+; Sysmain task names (the built-in idle/monitor/net names live in
+; kernel/sysmain.asm).
+task_cli_name db 'cli', 0
+task_gui_name db 'gui', 0
 
 ; Variables
 cursor_x dd 0
@@ -1563,34 +1652,9 @@ input_pos dd 0
 file_count dd 0
 gui_mode_flag dd 0  ; 0 = CLI mode, 1 = GUI mode
 shift_pressed db 0  ; 0 = not pressed, 1 = pressed
+gui_task_id dd -1
+kbd_poll_count dd 0
 
-; C compositor functions (declared extern)
-; extern compositor_init
-; extern compositor_render
-; extern compositor_handle_input
-
-; Temporary implementation: simple text-based compositor stub
-compositor_demo:
-    pusha
-
-    ; Clear screen
-    call clear_screen
-
-    ; Print demo message
-    mov esi, compositor_msg
-    call print_string
-    call newline
-
-    ; Simple delay
-    mov ecx, 100000000
-.delay_loop:
-    dec ecx
-    jnz .delay_loop
-
-    popa
-    ret
-
-compositor_msg db 'C-based Compositor: Under Construction...', 0
 
 ; Jezgro ne zahteva izvršivi stek.
 ; The kernel object does not require an executable stack.
